@@ -6,7 +6,8 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
-- **M3–M6:** MCP, agent and end-to-end evaluations are upcoming. Backend guardrails are implemented, with real-client verification still pending.
+- **M3 (implementation, verification pending):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. Dependency install, real-client handshake and remote deployment remain unverified.
+- **M4–M6:** Genie agent and end-to-end intent evaluations are upcoming; backend guardrails implemented, with real-client verification still pending.
 
 ## Run locally
 
@@ -15,7 +16,7 @@ Requires Python 3.11+.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python -m uvicorn backend.main:app --reload
+.\.venv\Scripts\python -m uvicorn backend.asgi:app --reload
 ```
 
 Health: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
@@ -30,7 +31,27 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/api/profile -Headers @{Authorizatio
 
 Every evaluation call creates a fresh account. Tokens expire after 24 hours and are stored only as SHA-256 digests. SQLite persists local state; set TWIGGY_DB to override its path. Use the eval endpoint in a dedicated evaluation deployment.
 
-The MCP endpoint is not yet implemented, but it will reuse this same bearer authentication.
+## MCP endpoint and test logins
+
+The unified ASGI server exposes Streamable HTTP at `http://127.0.0.1:8000/mcp`. Install the official SDK with requirements.txt before starting. Use the eval-token command above for a fresh test account; for an interactive test login, sign up at POST /api/auth/signup with a unique email, an example password you choose, and a profile, then call POST /api/auth/login. No permanent production credentials are provided.
+
+Every MCP HTTP request must include `Authorization: Bearer <token>`. The SDK adapter authenticates again at tool execution, and tools never take a user ID. Set TWIGGY_MCP_ALLOWED_HOSTS and TWIGGY_MCP_ALLOWED_ORIGINS for your actual deployment, using .env.example as a configuration reference; set environment variables before starting the server. Only approved Host and Origin values are accepted. This is a bearer-token evaluation integration, not a full OAuth authorization server.
+
+Required tools, exact spelling:
+
+- search_restaurants, get_menu, add_to_cart, view_cart
+- preview_order, place_order, track_order, cancel_order
+
+Optional: set_cart_quantity, remove_from_cart, swap_cart_item, clear_cart, list_orders.
+
+### Real client verification
+
+1. Start the unified app and get an evaluation token.
+2. Run `npx @modelcontextprotocol/inspector` from a terminal with Node installed.
+3. Select Streamable HTTP, enter http://127.0.0.1:8000/mcp, and configure the Authorization bearer header. Connect and list the tools.
+4. Try search_restaurants, get_menu (R001 with a Bengaluru profile), add_to_cart, view_cart, preview_order, place_order after explicit user approval, track_order and cancel_order. Use a fresh test profile for the full flow.
+
+For a repeatable HTTP contract check against the running simulator, run `python scripts/mcp_smoke.py --base http://127.0.0.1:8000`. This verifies exact names, schemas, bearer auth and the eight tool calls. It is an automated test order, not a real food order. This test is provided but has not yet been executed in the restricted development environment because the SDK is not installed there.
 
 ## Search and menus
 
@@ -87,3 +108,11 @@ python -m unittest discover -s tests -v
 The unit suite runs without network sockets. For the additional ASGI contract suite on an unrestricted local machine, run python -m unittest discover -s tests -p integration_auth.py -v.
 
 See ARCHITECTURE.md for implementation decisions and the remaining project roadmap.
+
+## AI usage log
+
+- ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
+- Auth, catalogue, cart, checkout, and transport-independent MCP tool logic were tested locally using the socket-free unit suites. The actual MCP SDK integration and remote HTTP tests remain unverified; no fabricated test scores or deployment links are included.
+- The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
+
+See SUBMISSION_CHECKLIST.md for final readiness gates.
