@@ -82,3 +82,23 @@ class LLMPlannerTests(unittest.TestCase):
         self.assertEqual(p.plan_with_diagnostics("something spicy",[],self.profile)[2],"provider_invalid_response")
         p.transport=lambda _ : {"choices":[{"finish_reason":"length","message":{"content":""}}]}
         self.assertEqual(p.plan_with_diagnostics("something spicy",[],self.profile)[2],"provider_output_truncated")
+
+    def test_named_http_client_and_sanitized_403_classification(self):
+        from io import BytesIO
+        from unittest.mock import patch,MagicMock
+        from urllib.error import HTTPError
+        from backend.llm_planner import provider_http_status
+        p=CompatiblePlanner(self.rules,"https://api.groq.com/openai/v1","openai/gpt-oss-20b","fake-local-test-key")
+        response=MagicMock()
+        response.__enter__.return_value.read.return_value=b'{"choices":[]}'
+        with patch("backend.llm_planner.urllib.request.urlopen",return_value=response) as urlopen:
+            p._send({"model":"test","messages":[]})
+            request=urlopen.call_args.args[0]
+            self.assertEqual(request.get_header("User-agent"),"Twiggy-Genie/0.1")
+            self.assertEqual(request.get_header("Accept"),"application/json")
+        edge=HTTPError("https://api.groq.com",403,"forbidden",None,BytesIO(b"error code: 1010 private data"))
+        self.assertEqual(provider_http_status(edge),"provider_http_403_edge_1010")
+        blocked=HTTPError("https://api.groq.com",403,"forbidden",None,BytesIO(b'{"error":{"message":"Model not allowed in project. Private details"}}'))
+        self.assertEqual(provider_http_status(blocked),"provider_http_403_model_permission")
+        unknown=HTTPError("https://api.groq.com",403,"forbidden",None,BytesIO(b"unclassified private detail"))
+        self.assertEqual(provider_http_status(unknown),"provider_http_403")

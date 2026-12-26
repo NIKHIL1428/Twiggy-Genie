@@ -9,6 +9,21 @@ from pydantic import ValidationError
 from .agent_models import Plan
 from .agent_planner import RulePlanner
 
+def provider_http_status(exc:HTTPError)->str:
+    """Classify known 403 causes without exposing any response text."""
+    status=f"provider_http_{exc.code}"
+    if exc.code!=403:
+        return status
+    try:
+        body=exc.read(4096).decode("utf-8",errors="replace").lower()
+    except (OSError,AttributeError,TypeError,ValueError):
+        return status
+    if re.search(r"error\s*code\s*:?\s*1010\b",body):
+        return status+"_edge_1010"
+    if "model" in body and any(word in body for word in ("permission","not allowed","restricted","blocked","model_access_denied")):
+        return status+"_model_permission"
+    return status
+
 class CompatiblePlanner:
     def __init__(self,rules:RulePlanner,base_url:str,model:str,key:str,transport=None):
         parsed=urlsplit(base_url)
@@ -22,7 +37,8 @@ class CompatiblePlanner:
 
     def _send(self,payload):
         req=urllib.request.Request(self.url,data=json.dumps(payload).encode("utf-8"),
-            headers={"Authorization":"Bearer "+self.key,"Content-Type":"application/json"},method="POST")
+            headers={"Authorization":"Bearer "+self.key,"Content-Type":"application/json",
+                     "Accept":"application/json","User-Agent":"Twiggy-Genie/0.1"},method="POST")
         with urllib.request.urlopen(req,timeout=12) as response:
             return json.loads(response.read(262144))
 
@@ -92,7 +108,7 @@ class CompatiblePlanner:
             return proposed,"llm","provider_ok"
         except HTTPError as exc:
             # Only expose status codes, never request headers, response body or exception text.
-            return fallback,"deterministic",f"provider_http_{exc.code}"
+            return fallback,"deterministic",provider_http_status(exc)
         except (TimeoutError,URLError):
             return fallback,"deterministic","provider_unreachable_or_timeout"
         except OSError:
