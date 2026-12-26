@@ -2,9 +2,12 @@
 from pathlib import Path
 import sqlite3
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from .streaming import chat_events
 from .catalogue import Catalogue
 from .agent import GenieAgent
-from .agent_models import ChatRequest, ChatReply
+from .agent_models import ChatRequest, ChatReply, ChatHistory
 from .agent_planner import RulePlanner
 from .conversation import ConversationRepository
 from .llm_planner import configured_planner
@@ -153,9 +156,26 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     def genie_chat(request: ChatRequest, user: Account = Depends(current_user)):
         return cart_call(agent.chat, user, request)
 
+    @app.post("/api/genie/chat/stream")
+    def genie_stream(request: ChatRequest, user: Account = Depends(current_user)):
+        return StreamingResponse(chat_events(agent,user,request),media_type="text/event-stream",
+                                 headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+
+    @app.get("/api/genie/conversations/{conversation_id}",response_model=ChatHistory)
+    def genie_history(conversation_id: str,user: Account=Depends(current_user)):
+        return cart_call(agent.history,user,conversation_id)
+
     @app.post("/api/auth/logout", status_code=204)
     def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
         store.revoke(token)
+
+    frontend=Path(__file__).resolve().parent.parent/"frontend"
+    if frontend.is_dir():
+        app.mount("/assets",StaticFiles(directory=frontend),name="frontend_assets")
+
+        @app.get("/",include_in_schema=False)
+        def web_app():
+            return FileResponse(frontend/"index.html")
 
     return app
 
