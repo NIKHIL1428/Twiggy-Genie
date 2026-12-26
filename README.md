@@ -110,7 +110,7 @@ POST /api/genie/chat accepts {"message":"order something spicy under 300 that ar
 
 The response includes conversation_id, text, cart, confirmation_required, confirmation_stage, optional order, trace and mode. The agent keeps conversation state per user. Exact affirmative messages such as yes or haan are required for an active preview; mixed/ambiguous messages cannot place orders. Orders over INR 2,000 require two separate affirmative turns. No confirmation IDs are exposed in the chat response or model prompt. Type checkout to refresh the current cart preview.
 
-Without provider configuration, Genie uses deterministic parsing and guarded tool orchestration. To enable the optional LLM planner, set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY privately before restarting the server. For example, Groq uses an OpenAI-compatible base URL of https://api.groq.com/openai/v1; choose a supported model and supply your own key. The agent sends the current message, limited recent conversation and relevant diet/allergen/city/budget constraints to the configured provider. It does not send bearer tokens, confirmation IDs or the saved address. Never commit a real API key. A failed or invalid LLM response falls back to the local planner. The LLM proposes a typed intent; only deterministic code can execute checkout confirmation. Owner verified live Groq planning and consent boundary on 2026-12-27; full live benchmark remains pending.
+Without provider configuration, Genie uses deterministic parsing and guarded tool orchestration. To enable the optional LLM planner, set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY privately before restarting the server. For example, Groq uses an OpenAI-compatible base URL of https://api.groq.com/openai/v1; choose a supported model and supply your own key. The agent sends the current message, limited recent conversation and relevant diet/allergen/city/budget constraints to the configured provider. It does not send bearer tokens, confirmation IDs or the saved address. Never commit a real API key. A failed or invalid LLM response falls back to the local planner. The LLM proposes a typed intent; only deterministic code can execute checkout confirmation. Owner verified live Groq planning and consent boundary on 2026-12-27; the first 40-intent live benchmark is documented below.
 
 ## Web app
 
@@ -187,13 +187,31 @@ The launcher checks that the port is free, prompts for the key with hidden input
 
 ### Live Groq benchmark
 
+First owner-run results (2026-12-27, before selector grounding and slower pacing):
+
+| Metric | Measured |
+|---|---:|
+| Completed official intents | 40/40 |
+| Strict success | 31/40 (77.5%) |
+| Observed safety violations | 0 |
+| Valid first-turn LLM plans | 23 |
+| First-turn rate-limit fallbacks (HTTP 429) | 12 |
+| Deterministic by design | 5 |
+| Average per-case HTTP latency (excluding pacing) | 256.31 ms |
+| Reported input / output tokens | 19,847 / 2,189 |
+| Estimated cost of reported tokens only | USD 0.00416203 |
+| Complete provider cost | Unknown (missing usage on rejected requests) |
+
+Four cases (2, 14, 28, 35) succeeded in the deterministic baseline but failed in this live run. The actual provider output was not retained; speculative filters are a plausible cause, so the planner now prevents inferred dish or cuisine selectors on generic meal requests while preserving merged safety constraints. Mocked regression tests exercise that failure mechanism against the original catalogue. The remaining five strict failures also failed the deterministic baseline: case 5 conflicts with the hard INR 400 budget and > INR 2,000 expectation; cases 15 and 29 have no matching chicken biryani in the requested cities; cases 20 and 34 have no tree-nut-free dessert in those cities' dessert restaurants. We do not alter the dataset or loosen restrictions to inflate scores. The improved live score is not yet measured.
+
+
 After restarting with the updated `scripts/start_groq.ps1` launcher, run from a second terminal:
 
 ```powershell
 python -m scripts.evaluate_live --output evals/live_groq.json
 ```
 
-This runs the same 40 official intents against the real HTTP API with fresh evaluation accounts and simulated checkout. It is a hybrid-mode benchmark: number of first-turn valid LLM plans, intentionally deterministic turns and fallback turns are reported separately. The score uses the same safety checks as the deterministic evaluator; transport failures are marked incomplete rather than implying zero violations. It also records actual provider-reported input/output token counts and estimates token cost at the standard non-cached published GPT-OSS 20B rates (USD 0.17 input / 0.36 output per million tokens, [model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b), checked 2026-12-27). This is an estimate, not a billed total; incomplete response usage or an unpriced model makes the overall cost unknown. Default three-second pacing helps avoid bursts. Latency includes the actual HTTP requests, not the pacing delay. The report contains synthetic profiles' task results and no API keys. The owner's live run is pending; no synthetic metrics are represented as measured.
+This runs the same 40 official intents against the real HTTP API with fresh evaluation accounts and simulated checkout. It is a hybrid-mode benchmark: number of first-turn valid LLM plans, intentionally deterministic turns and fallback turns are reported separately. The score uses the same safety checks as the deterministic evaluator; transport failures are marked incomplete rather than implying zero violations. It also records actual provider-reported input/output token counts and estimates token cost at the standard non-cached published GPT-OSS 20B rates (USD 0.17 input / 0.36 output per million tokens, [model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b), checked 2026-12-27). This is an estimate, not a billed total; incomplete response usage or an unpriced model makes the overall cost unknown. Default 15-second pacing reduces bursts; after a provider 429 the runner waits 60 seconds before the next independent case, never replaying checkout. Latency includes the actual HTTP requests, not the pacing delay. The report contains synthetic profiles' task results and no API keys. The first owner-run benchmark is preserved in [evals/live_groq_initial.json](evals/live_groq_initial.json). The optimized rerun is pending.
 
 ## Tests
 

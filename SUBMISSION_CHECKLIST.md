@@ -17,7 +17,8 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [x] Owner-run real HTTP group smoke test passed on 2026-12-27: membership, shared contributions, host-only transfer and consent boundary.
 - [ ] Verify group collaboration in two browser sessions.
 - [x] Owner configured private Groq credentials and passed live LLM smoke test on 2026-12-27: valid plan, eligible preview, no order without consent.
-- [ ] Run the full live Groq evaluation against the updated server and document actual metrics.
+- [x] Owner-run initial 40-case live Groq benchmark documented: 31/40, zero observed violations, 12 rate-limit fallbacks.
+- [ ] Rerun after grounding improvements and rate-aware pacing; document new measured results.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.
 
