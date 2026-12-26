@@ -5,8 +5,8 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 ## Development status
 
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
-- **M2 (catalogue foundation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Order placement and lifecycle are upcoming.
-- **M3-M6:** MCP, agent, checkout guardrails and end-to-end evaluations are upcoming.
+- **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
+- **M3–M6:** MCP, agent and end-to-end evaluations are upcoming. Backend guardrails are implemented, with real-client verification still pending.
 
 ## Run locally
 
@@ -55,7 +55,28 @@ All cart endpoints require the authenticated user's bearer token. Prices are alw
 
 Example add payload: {"dish_id":"D0001","quantity":1,"requirements":{"max_total":400,"diet":"veg","exclude_allergens":["peanut"],"max_eta_minutes":45}}.
 
-A cart contains dishes from one restaurant and its owner's city. Request constraints persist and can only become stricter until the cart is empty or cleared. Updates validate the latest saved profile and are serialized in SQLite; failed adds or swaps do not alter the previous cart. A changed profile can make a previously valid cart ineligible; reductions/removals remain available. The total is the sum of catalogue item prices (no fees or taxes are specified in the dataset); estimated cart ETA is the maximum line ETA, assuming parallel preparation. Totals above INR 2,000 are flagged for an additional confirmation. Checkout is not yet available; the order service must enforce both the standard and additional confirmations.
+A cart contains dishes from one restaurant and its owner's city. Request constraints persist and can only become stricter until the cart is empty or cleared. Updates validate the latest saved profile and are serialized in SQLite; failed adds or swaps do not alter the previous cart. A changed profile can make a previously valid cart ineligible; reductions/removals remain available. The total is the sum of catalogue item prices (no fees or taxes are specified in the dataset); estimated cart ETA is the maximum line ETA, assuming parallel preparation. Totals above INR 2,000 are flagged for an additional confirmation. Checkout enforces both the standard and additional confirmation challenges.
+
+## Checkout and order API
+
+All endpoints use the authenticated user's bearer token.
+
+| Method | Path | Action |
+| --- | --- | --- |
+| POST | /api/orders/preview | Validate cart and issue fresh confirmation ID |
+| POST | /api/orders/place | Use a confirmation_id to advance checkout |
+| GET | /api/orders | List your orders (optional limit, 1–100) |
+| GET | /api/orders/{order_id} | Track your order |
+| POST | /api/orders/{order_id}/cancel | Cancel before dispatch |
+
+1. Add dishes to the cart and call preview. Show its exact cart total and ETA to the user.
+2. After explicit confirmation, send {"confirmation_id":"<id from preview>"} to /api/orders/place.
+3. For carts over INR 2,000, the first place call returns ADDITIONAL_CONFIRMATION_REQUIRED, a new confirmation_id, and no order. Ask the user again explicitly; only then send the new ID to place.
+4. A successful place returns PLACED and order_id. Track using that ID.
+
+Confirmation IDs are single-use, expire after five minutes, are stored as SHA-256 digests and are bound to a user, exact cart revision, profile and current priced cart. A newer preview invalidates earlier tokens; changing cart or profile invalidates the old fingerprint. The second challenge does not extend the expiry. Cart validation, token consumption, order creation and cart clearing happen in the same database transaction. The server enforces the challenge protocol; the future MCP/Genie client must still obtain the user's actual consent before submitting each challenge.
+
+The lifecycle is simulated in accelerated demo time: PLACED (0s), ACCEPTED (5s), PREPARING (15s), OUT_FOR_DELIVERY (45s), DELIVERED (75s). Tracking/listing/cancellation refresh state deterministically from persisted placement time. This demo timeline is not the estimated real-world ETA. Cancellation is allowed before OUT_FOR_DELIVERY and is terminal.
 
 ## Tests
 
