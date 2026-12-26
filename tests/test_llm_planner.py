@@ -40,3 +40,20 @@ class LLMPlannerTests(unittest.TestCase):
         plan,mode=p.plan_with_history("order masala dosa",[],self.profile)
         self.assertEqual(mode,"deterministic")
         self.assertEqual(plan.action,"order")
+
+    def test_groq_gpt_oss_options_and_no_private_address(self):
+        sent=[]
+        def transport(payload):
+            sent.append(payload)
+            return {"choices":[{"message":{"content":json.dumps({"action":"order","min_spice":3})}}]}
+        planner=CompatiblePlanner(self.rules,"https://api.groq.com/openai/v1","openai/gpt-oss-20b","fake-local-test-key",transport)
+        profile=self.profile.model_copy(update={"address":"private example address"})
+        plan,mode=planner.plan_with_history("order something spicy under 300",[],profile)
+        self.assertEqual(mode,"llm")
+        self.assertEqual(plan.requirements.max_total,300)
+        self.assertEqual(sent[0]["response_format"],{"type":"json_object"})
+        self.assertEqual(sent[0]["reasoning_effort"],"low")
+        self.assertFalse(sent[0]["include_reasoning"])
+        self.assertNotIn("max_tokens",sent[0])
+        self.assertNotIn("private example address",json.dumps(sent[0]))
+        self.assertNotIn("fake-local-test-key",json.dumps(sent[0]))
