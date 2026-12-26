@@ -13,8 +13,8 @@ from .search import CatalogueService, SearchFilters, RestaurantResult, MenuResul
 from .models import Account, Login, Profile, Signup, Token
 from .store import Store, default_db_path
 
-def create_app(db_path: str | Path | None = None) -> FastAPI:
-    app = FastAPI(title="Twiggy Commerce API", version="0.1.0")
+def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
+    app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)
     store = Store(db_path or default_db_path())
     app.state.store = store
     catalogue = Catalogue.load()
