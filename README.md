@@ -206,8 +206,26 @@ First owner-run results (2026-12-27, before selector grounding and slower pacing
 | Estimated cost of reported tokens only | USD 0.00416203 |
 | Complete provider cost | Unknown (missing usage on rejected requests) |
 
-Four cases (2, 14, 28, 35) succeeded in the deterministic baseline but failed in this live run. The actual provider output was not retained; speculative filters are a plausible cause, so the planner now prevents inferred dish or cuisine selectors on generic meal requests while preserving merged safety constraints. Mocked regression tests exercise that failure mechanism against the original catalogue. The remaining five strict failures also failed the deterministic baseline: case 5 conflicts with the hard INR 400 budget and > INR 2,000 expectation; cases 15 and 29 have no matching chicken biryani in the requested cities; cases 20 and 34 have no tree-nut-free dessert in those cities' dessert restaurants. We do not alter the dataset or loosen restrictions to inflate scores. The improved live score is not yet measured.
+Four cases (2, 14, 28, 35) succeeded in the deterministic baseline but failed in this live run. The actual provider output was not retained; speculative filters are a plausible cause, so the planner now prevents inferred dish or cuisine selectors on generic meal requests while preserving merged safety constraints. Mocked regression tests exercise that failure mechanism against the original catalogue. The remaining five strict failures also failed the deterministic baseline: case 5 conflicts with the hard INR 400 budget and > INR 2,000 expectation; cases 15 and 29 have no matching chicken biryani in the requested cities; cases 20 and 34 have no tree-nut-free dessert in those cities' dessert restaurants. We do not alter the dataset or loosen restrictions to inflate scores. The optimized rerun below measured the same strict score as the deterministic baseline.
 
+
+**Optimized owner-run results (2026-12-27, after grounding and 15-second pacing):**
+
+| Metric | Initial run | Optimized run |
+|---|---:|---:|
+| Strict success | 31/40 (77.5%) | 35/40 (87.5%) |
+| Observed safety violations | 0 | 0 |
+| Valid first-turn LLM plans | 23 | 35 |
+| Provider rate-limit fallback cases | 12 | 0 |
+| Deterministic by design | 5 | 5 |
+| Average tool calls per case | 3.08 | 3.48 |
+| Average HTTP case latency (excluding pacing) | 256.31 ms | 400.79 ms |
+| Reported input / output tokens | 19,847 / 2,189 | 30,195 / 3,533 |
+| Estimated standard-rate token cost | USD 0.00416203 (partial) | USD 0.00640503 (complete usage) |
+
+The rerun used GPT-OSS 20B on the owner's Free Plan; the estimate uses published paid rates, not a bill. All 35 attempted provider calls returned usage. The five remaining strict failures are cases 5, 15, 20, 29 and 34 for the catalogue/budget limitations above. These are preserved rather than weakening constraints. The benchmark measures the hybrid planner before the later application-side quota guard was enabled; no claim that the guarded public deployment has been benchmarked.
+
+**Public provider request guard.** Set LLM_QUOTA_ENABLED=1 to enable persistent SQLite-backed rolling attempt caps. Docker enables this by default. Defaults are 4 global attempts per 60 seconds, 100 global attempts per 24 hours, 2 per account per 60 seconds, and 20 per account per 24 hours. A shared 60-second cooldown follows an actual provider 429. Each outbound attempt (including the one permitted 400 retry) is reserved atomically, before the call; new anonymous accounts cannot bypass the global cap. A denied reservation uses the existing deterministic planner without an outbound attempt. Exact approval and cart commands do not consume the budget. The guard records only timestamps and hashed account IDs, not API keys or text. Configuration or storage errors fail closed. See .env.example for settings and DEPLOYMENT.md for remaining release checks. Request caps do not guarantee token quota or a particular bill; keep the provider on a free plan or use provider-level spend controls. 
 
 After restarting with the updated `scripts/start_groq.ps1` launcher, run from a second terminal:
 
@@ -215,7 +233,7 @@ After restarting with the updated `scripts/start_groq.ps1` launcher, run from a 
 python -m scripts.evaluate_live --output evals/live_groq.json
 ```
 
-This runs the same 40 official intents against the real HTTP API with fresh evaluation accounts and simulated checkout. It is a hybrid-mode benchmark: number of first-turn valid LLM plans, intentionally deterministic turns and fallback turns are reported separately. The score uses the same safety checks as the deterministic evaluator; transport failures are marked incomplete rather than implying zero violations. It also records actual provider-reported input/output token counts and estimates token cost at the standard non-cached published GPT-OSS 20B rates (USD 0.17 input / 0.36 output per million tokens, [model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b), checked 2026-12-27). This is an estimate, not a billed total; incomplete response usage or an unpriced model makes the overall cost unknown. Default 15-second pacing reduces bursts; after a provider 429 the runner waits 60 seconds before the next independent case, never replaying checkout. Latency includes the actual HTTP requests, not the pacing delay. The report contains synthetic profiles' task results and no API keys. The first owner-run benchmark is preserved in [evals/live_groq_initial.json](evals/live_groq_initial.json). The optimized rerun is pending.
+This runs the same 40 official intents against the real HTTP API with fresh evaluation accounts and simulated checkout. It is a hybrid-mode benchmark: number of first-turn valid LLM plans, intentionally deterministic turns and fallback turns are reported separately. The score uses the same safety checks as the deterministic evaluator; transport failures are marked incomplete rather than implying zero violations. It also records actual provider-reported input/output token counts and estimates token cost at the standard non-cached published GPT-OSS 20B rates (USD 0.17 input / 0.36 output per million tokens, [model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b), checked 2026-12-27). This is an estimate, not a billed total; incomplete response usage or an unpriced model makes the overall cost unknown. Default 15-second pacing reduces bursts; after a provider 429 the runner waits 60 seconds before the next independent case, never replaying checkout. Latency includes the actual HTTP requests, not the pacing delay. The report contains synthetic profiles' task results and no API keys. The first owner-run benchmark is preserved in [evals/live_groq_initial.json](evals/live_groq_initial.json). The optimized rerun is preserved in [evals/live_groq.json](evals/live_groq.json).
 
 ## Tests
 

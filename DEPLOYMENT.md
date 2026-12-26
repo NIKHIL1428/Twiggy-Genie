@@ -21,7 +21,7 @@ For a hosted container:
 - Use a single worker and single replica. Keep HTTPS enabled at the hosting ingress.
 - Set TWIGGY_MCP_ALLOWED_HOSTS to your exact deployed hostname (no scheme, port or wildcard); set TWIGGY_MCP_ALLOWED_ORIGINS to your actual HTTPS origin and any trusted MCP Inspector origin. Do not disable the checks for convenience.
 - Leave LLM_BASE_URL, LLM_MODEL and LLM_API_KEY unset for a zero-provider-usage deployment. The deterministic planner remains functional. If you subsequently enable Groq, configure its credentials via the host secret settings, not Docker build arguments or repository files.
-- A public evaluation deployment intentionally offers unauthenticated test-account creation. Before enabling a private provider key on a public endpoint, add and verify abuse controls (host-level rate limiting and provider spend/quota limits). A free Groq quota may run out; a paid account could incur charges. Keep provider mode disabled publicly until this is addressed.
+- A public evaluation deployment intentionally offers unauthenticated test-account creation. The image defaults to LLM_QUOTA_ENABLED=1 (4 global outbound attempts/minute, 100/day, 2/account/minute, 20/account/day and shared 60-second cooldown after a provider 429). This is a persistent request cap and not a token or billing guarantee. Keep provider mode disabled publicly until the guard, host-level abuse limits and actual provider quota/spend controls are verified. A free Groq quota may run out; a paid account could incur charges.
 
 ## Verify the running deployment
 
@@ -40,7 +40,7 @@ Then open the live URL in an incognito window. Try guest entry, signup/login usi
 
 ## CI
 
-The proposed GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine, so the image build and container smoke tests remain unverified until CI or a Docker-enabled host runs them.
+The GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine. The first CI run failed before jobs started; a job-level temporary path expression was corrected. Container verification remains pending until a successful CI or Docker run.
 
 ## Final release gate
 

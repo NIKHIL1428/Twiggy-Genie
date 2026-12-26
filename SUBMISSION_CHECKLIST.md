@@ -20,7 +20,9 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [ ] Verify group collaboration in two browser sessions.
 - [x] Owner configured private Groq credentials and passed live LLM smoke test on 2026-12-27: valid plan, eligible preview, no order without consent.
 - [x] Owner-run initial 40-case live Groq benchmark documented: 31/40, zero observed violations, 12 rate-limit fallbacks.
-- [ ] Rerun after grounding improvements and rate-aware pacing; document new measured results.
+- [x] Owner-run optimized live Groq benchmark: 35/40 (87.5%), zero observed violations, zero rate-limit fallbacks; complete report preserved.
+- [x] Persistent application-side global and per-account outbound request guard implemented and unit-tested.
+- [ ] Verify the guarded provider mode on the hosted deployment before enabling public key access.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.
 
