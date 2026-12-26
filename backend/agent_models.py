@@ -36,3 +36,14 @@ class ChatReply(BaseModel):
     order: OrderReceipt|None=None
     trace: list[ToolTrace]=Field(default_factory=list)
     mode: Literal["deterministic","llm"]="deterministic"
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user","assistant"]
+    text: str
+
+class ChatHistory(BaseModel):
+    conversation_id: str
+    messages: list[ChatMessage]
+    confirmation_stage: int|None=None
+    cart: CartView

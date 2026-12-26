@@ -1,7 +1,7 @@
 """Genie orchestration: tools use the shared MCP facade; consent never comes from a model."""
 import threading
 import time
-from .agent_models import ChatReply,ChatRequest,Plan,ToolTrace
+from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace
 from .agent_planner import RulePlanner,affirmation,rejection
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
@@ -16,7 +16,7 @@ class GenieAgent:
         # Fixed striped locks serialize turns for the same user within this process.
         self._locks=[threading.RLock() for _ in range(64)]
 
-    def chat(self,user:Account,request:ChatRequest) -> ChatReply:
+    def chat(self,user:Account,request:ChatRequest,on_event=None) -> ChatReply:
         with self._locks[hash(user.id)%len(self._locks)]:
             try:
                 convo=self.repo.open(user.id,request.conversation_id)
@@ -28,14 +28,20 @@ class GenieAgent:
             mode="deterministic"
             def tool(name,*args):
                 started=time.perf_counter()
+                if on_event:
+                    on_event('tool',{'name':name,'status':'running','summary':'Running'})
                 try:
                     result=getattr(self.facade,name)(user,*args)
                     trace.append(ToolTrace(name=name,status="success",summary="Completed",
                                            latency_ms=round((time.perf_counter()-started)*1000)))
+                    if on_event:
+                        on_event("tool",trace[-1].model_dump(mode="json"))
                     return result
                 except CartError as exc:
                     trace.append(ToolTrace(name=name,status="error",summary=exc.code,
                                            latency_ms=round((time.perf_counter()-started)*1000)))
+                    if on_event:
+                        on_event("tool",trace[-1].model_dump(mode="json"))
                     raise
             def preview():
                 p=tool("preview_order")
@@ -96,6 +102,17 @@ class GenieAgent:
             pending=state.get("pending")
             return ChatReply(conversation_id=convo.id,text=text,cart=cart,order=order,trace=trace,
                              confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode)
+
+    def history(self,user:Account,conversation_id:str) -> ChatHistory:
+        with self._locks[hash(user.id)%len(self._locks)]:
+            try:
+                convo=self.repo.open(user.id,conversation_id)
+            except KeyError:
+                raise CartError("conversation_not_found","Conversation not found",404)
+            pending=convo.state.get("pending")
+            stage=pending["stage"] if pending and pending["expires_at"]>time.time() else None
+            return ChatHistory(conversation_id=convo.id,messages=convo.state.get("messages",[]),
+                               confirmation_stage=stage,cart=self.facade.view_cart(user))
 
     @staticmethod
     def _merge_clarification(plan:Plan,previous:Requirements) -> Plan:
