@@ -3,6 +3,12 @@ from pathlib import Path
 import sqlite3
 from fastapi import Depends, FastAPI, Header, HTTPException
 from .catalogue import Catalogue
+from .agent import GenieAgent
+from .agent_models import ChatRequest, ChatReply
+from .agent_planner import RulePlanner
+from .conversation import ConversationRepository
+from .llm_planner import configured_planner
+from .mcp_tools import ToolFacade
 from .checkout import CheckoutService
 from .order_repository import OrderRepository
 from .order_service import OrderService
@@ -27,6 +33,10 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     app.state.orders = order_service
     app.state.cart = cart_service
     app.state.catalogue = catalogue_service
+    facade = ToolFacade(store,catalogue_service,cart_service,checkout_service,order_service)
+    planner = configured_planner(RulePlanner([d.name for d in catalogue.dishes.values()]))
+    agent = GenieAgent(facade,ConversationRepository(store),planner)
+    app.state.agent = agent
 
     def bearer(authorization: str | None = Header(default=None)) -> str:
         parts = (authorization or "").split()
@@ -138,6 +148,10 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     @app.post("/api/orders/{order_id}/cancel", response_model=OrderReceipt)
     def cancel_order(order_id: str, user: Account = Depends(current_user)):
         return cart_call(order_service.cancel, user.id, order_id)
+
+    @app.post("/api/genie/chat", response_model=ChatReply)
+    def genie_chat(request: ChatRequest, user: Account = Depends(current_user)):
+        return cart_call(agent.chat, user, request)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
