@@ -47,3 +47,4 @@ class ChatHistory(BaseModel):
     messages: list[ChatMessage]
     confirmation_stage: int|None=None
     cart: CartView
+    last_order: OrderReceipt|None=None

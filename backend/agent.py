@@ -113,8 +113,14 @@ class GenieAgent:
                 raise CartError("conversation_not_found","Conversation not found",404)
             pending=convo.state.get("pending")
             stage=pending["stage"] if pending and pending["expires_at"]>time.time() else None
+            last_order=None
+            if convo.state.get("last_order_id"):
+                try:
+                    last_order=self.facade.track_order(user,convo.state["last_order_id"])
+                except CartError:
+                    pass
             return ChatHistory(conversation_id=convo.id,messages=convo.state.get("messages",[]),
-                               confirmation_stage=stage,cart=self.facade.view_cart(user))
+                               confirmation_stage=stage,cart=self.facade.view_cart(user),last_order=last_order)
 
     @staticmethod
     def _merge_clarification(plan:Plan,previous:Requirements) -> Plan:
@@ -152,6 +158,7 @@ class GenieAgent:
             if not order_id:
                 return "Which order ID would you like me to use?",None
             order=tool("track_order" if plan.action=="track" else "cancel_order",order_id)
+            state["last_order_id"]=order.order_id
             return f"Order {order.order_id}: {order.status}.",order
         if plan.action in ("usual","reorder_usual"):
             catalogue=self.facade.catalogue.catalogue

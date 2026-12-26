@@ -19,7 +19,7 @@ class FrontendRoutesTests(unittest.TestCase):
             self.assertTrue(Path(response.path).is_file())
             for asset in ("styles.css","stream.js","app.js"):
                 self.assertTrue(Path(response.path).with_name(asset).is_file())
-            for path in ("/api/genie/chat/stream","/api/genie/conversations/{conversation_id}"):
+            for path in ("/api/genie/chat/stream","/api/genie/conversations/{conversation_id}","/api/orders/{order_id}/stream"):
                 self.assertTrue(routes[path].dependant.dependencies)
     def test_history_cannot_be_read_by_another_account(self):
         with tempfile.TemporaryDirectory() as tmp:

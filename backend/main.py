@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from .streaming import chat_events
+from .order_stream import order_events
 from .catalogue import Catalogue
 from .agent import GenieAgent
 from .agent_models import ChatRequest, ChatReply, ChatHistory
@@ -147,6 +148,17 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     @app.get("/api/orders/{order_id}", response_model=OrderReceipt)
     def track_order(order_id: str, user: Account = Depends(current_user)):
         return cart_call(order_service.track, user.id, order_id)
+
+    @app.get("/api/orders/{order_id}/stream")
+    def stream_order(order_id: str, user: Account = Depends(current_user), token: str = Depends(bearer)):
+        # Reject unknown or another user's order with HTTP 404 before opening the SSE stream.
+        cart_call(order_service.track,user.id,order_id)
+        def authorized():
+            account=store.authenticate(token)
+            return account is not None and account.id==user.id
+        return StreamingResponse(order_events(order_service,user.id,order_id,authorized),
+                                 media_type="text/event-stream",
+                                 headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
     @app.post("/api/orders/{order_id}/cancel", response_model=OrderReceipt)
     def cancel_order(order_id: str, user: Account = Depends(current_user)):
