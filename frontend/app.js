@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:0}).format(n);
 const state = {token: sessionStorage.getItem("twiggy-token"), conversation: sessionStorage.getItem("twiggy-conversation"), account:null, cart:null, stage:null, busy:false, authMode:"login"};
 let toastTimer;
+const trackingCards=new Map();
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -20,6 +21,7 @@ function setConversation(id) {
   else sessionStorage.removeItem("twiggy-conversation");
 }
 function resetSession() {
+  stopTracking();
   state.token = null; state.account = null; state.cart = null; sessionStorage.removeItem("twiggy-token");
   setConversation(null); setStage(null); $("messages").replaceChildren(); show("welcome", true);
   $("accountName").textContent = "Guest"; $("accountCity").textContent = "Not signed in";
@@ -30,10 +32,11 @@ function resetSession() {
 async function request(path, options = {}, auth = true) {
   const headers = {"Accept":"application/json", ...(options.headers || {})};
   if (options.body) headers["Content-Type"] = "application/json";
-  if (auth && state.token) headers.Authorization = "Bearer " + state.token;
+  const requestToken=state.token;
+  if (auth && requestToken) headers.Authorization = "Bearer " + requestToken;
   const response = await fetch(path, {...options, headers});
   if (!response.ok) {
-    if (response.status === 401 && auth) resetSession();
+    if (response.status === 401 && auth && state.token===requestToken) resetSession();
     let message = "Request failed (" + response.status + ")";
     try {
       const detail = (await response.json()).detail;
@@ -82,6 +85,7 @@ async function loadAccount() {
       $("messages").replaceChildren();
       history.messages.forEach(m=>appendMessage(m.role,m.text));
       renderCart(history.cart); setStage(history.confirmation_stage);
+      if(history.last_order) attachTracking(history.last_order,$("messages"));
     } catch (error) { setConversation(null); setStage(null); toast(error.message); }
   }
 }
@@ -154,7 +158,7 @@ function appendMessage(role,text) {
   if (role==="assistant") {
     const textNode=el("div","assistant-text",text), trace=el("div","trace"), content=el("div","assistant-content");
     content.append(textNode,trace); message.append(el("span","genie-avatar","G"),content);
-    $("messages").append(message); scrollChat(); return {text:textNode,trace};
+    $("messages").append(message); scrollChat(); return {text:textNode,trace,content};
   }
   message.append(el("div","user-text",text)); $("messages").append(message); scrollChat(); return {};
 }
@@ -183,6 +187,7 @@ async function sendMessage(text) {
         done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);
         renderCart(data.cart); setStage(data.confirmation_stage);
         $("modeBadge").textContent=data.mode==="llm"?"AI planner":"Rule-based Genie";
+        if(data.order) attachTracking(data.order,bubble.content);
       }
       if (event==="error") throw new Error(data.message || "Chat failed");
       scrollChat();
@@ -210,7 +215,7 @@ $("reviewBtn").onclick=()=>{closeCart();sendMessage("checkout");};
 $("clearCart").onclick=()=>{if(confirm("Clear your cart?")) mutateCart("/api/cart","DELETE");};
 $("confirmBtn").onclick=()=>sendMessage("yes");
 $("declineBtn").onclick=()=>sendMessage("no");
-function newChat() {if(state.busy)return;setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
+function newChat() {if(state.busy)return;stopTracking();setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
 $("newChat").onclick=newChat;
 if($("mobileNewChat"))$("mobileNewChat").onclick=newChat;
 $("chatNav").onclick=()=> $("chatInput").focus();
@@ -239,6 +244,86 @@ $("profileForm").onsubmit=async e=>{
   finally{state.busy=false;controls();}
 };
 const steps=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"];
+const terminalStatuses=new Set(["DELIVERED","CANCELLED"]);
+const statusNames={PLACED:"Order placed",ACCEPTED:"Restaurant accepted",PREPARING:"Preparing your food",OUT_FOR_DELIVERY:"Out for delivery",DELIVERED:"Delivered",CANCELLED:"Cancelled"};
+function stopTracking(){
+  for(const entry of trackingCards.values()) entry.controller?.abort();
+  trackingCards.clear();
+}
+function paintTracking(entry,status){
+  if(terminalStatuses.has(entry.status) && status!==entry.status) return;
+  if(status!=="CANCELLED" && steps.indexOf(status)<steps.indexOf(entry.status)) return;
+  entry.status=status;
+  entry.label.textContent=statusNames[status]||status;
+  entry.progress.replaceChildren();
+  if(status!=="CANCELLED"){
+    steps.forEach((step,i)=>{
+      const dot=el("span",i<=steps.indexOf(status)?"done":"",statusNames[step]);
+      if(step===status) dot.setAttribute("aria-current","step");
+      entry.progress.append(dot);
+    });
+  }
+  entry.cancel.hidden=!["PLACED","ACCEPTED","PREPARING"].includes(status);
+  entry.retry.hidden=true;
+  entry.note.textContent=terminalStatuses.has(status)?"Demo order complete.":"Live updates · Accelerated simulator";
+}
+async function watchTracking(entry){
+  if(entry.controller || terminalStatuses.has(entry.status)) return;
+  const controller=new AbortController();
+  entry.controller=controller;
+  entry.retry.hidden=true;
+  entry.note.textContent="Connecting to live tracking...";
+  try{
+    const response=await request("/api/orders/"+encodeURIComponent(entry.id)+"/stream",{signal:controller.signal,headers:{Accept:"text/event-stream"}});
+    const reader=response.body.getReader(),decoder=new TextDecoder();
+    const parser=GenieStream.createParser((event,data)=>{
+      if(event==="order" && data.order_id===entry.id) paintTracking(entry,data.status);
+      if(event==="error") throw new Error(data.message||"Tracking failed");
+      if(event==="timeout") throw new Error("Tracking session expired");
+    });
+    try{
+      while(true){
+        const part=await reader.read();
+        if(part.done) break;
+        parser.push(decoder.decode(part.value,{stream:true}));
+      }
+      parser.push(decoder.decode());parser.finish();
+    }finally{try{await reader.cancel();}catch{}reader.releaseLock();}
+    if(!terminalStatuses.has(entry.status)) throw new Error("Live connection ended");
+  }catch(error){
+    if(!controller.signal.aborted && !terminalStatuses.has(entry.status)){
+      entry.note.textContent="Live updates paused. Reconnect to refresh status.";
+      entry.retry.hidden=false;
+    }
+  }finally{if(entry.controller===controller)entry.controller=null;}
+}
+function attachTracking(order,container){
+  let entry=trackingCards.get(order.order_id);
+  if(entry){paintTracking(entry,order.status);if(!terminalStatuses.has(entry.status))watchTracking(entry);return;}
+  const card=el("section","tracking-card"),head=el("div","tracking-head");
+  const label=el("strong","tracking-status"),note=el("small","tracking-note"),progress=el("div","tracking-steps");
+  label.setAttribute("role","status");label.setAttribute("aria-live","polite");
+  const cancel=el("button","outline-button","Cancel order"),retry=el("button","outline-button","Reconnect");
+  const actions=el("div","tracking-actions");
+  actions.append(cancel,retry);head.append(el("span","tracking-mark","✓"),label);
+  card.append(head,el("small","tracking-id",order.order_id),
+              el("div","order-lines",order.snapshot.cart.items.map(x=>x.quantity+" x "+x.dish.name).join(", ")),
+              el("strong","",money(order.snapshot.cart.total)),progress,note,actions);
+  container.append(card);
+  entry={id:order.order_id,status:order.status,controller:null,label,note,progress,cancel,retry};
+  trackingCards.set(entry.id,entry);
+  retry.onclick=()=>watchTracking(entry);
+  cancel.onclick=async()=>{
+    if(!confirm("Cancel this order?"))return;
+    cancel.disabled=true;
+    try{const updated=await api("/api/orders/"+encodeURIComponent(entry.id)+"/cancel","POST");paintTracking(entry,updated.status);entry.controller?.abort();}
+    catch(error){toast(error.message);if(state.token)try{const latest=await api("/api/orders/"+encodeURIComponent(entry.id));paintTracking(entry,latest.status);}catch{}}
+    finally{cancel.disabled=false;}
+  };
+  paintTracking(entry,order.status);
+  watchTracking(entry);
+  scrollChat();
+}
 async function loadOrders() {
   const list=$("orderList");
   try{
