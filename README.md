@@ -7,7 +7,7 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
 - **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote deployment remain unverified.
-- **M4 (agent backend in progress):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Web UI, streamed responses and live LLM validation are pending.
+- **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; browser flow and live LLM validation remain pending.
 - **M5–M6:** backend guardrails implemented; full end-to-end intent evaluation and external-client verification remain pending.
 
 ## Run locally
@@ -20,7 +20,7 @@ python -m venv .venv
 .\.venv\Scripts\python -m uvicorn backend.asgi:app --reload
 ```
 
-Health: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
+Open the Genie web app at http://127.0.0.1:8000/. Health: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
 
 ## Get an evaluation token
 
@@ -112,13 +112,21 @@ The response includes conversation_id, text, cart, confirmation_required, confir
 
 Without provider configuration, Genie uses deterministic parsing and guarded tool orchestration. To enable the optional LLM planner, set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY privately before restarting the server. For example, Groq uses an OpenAI-compatible base URL of https://api.groq.com/openai/v1; choose a supported model and supply your own key. The agent sends the current message, limited recent conversation and relevant diet/allergen/city/budget constraints to the configured provider. It does not send bearer tokens, confirmation IDs or the saved address. Never commit a real API key. A failed or invalid LLM response falls back to the local planner. The LLM proposes a typed intent; only deterministic code can execute checkout confirmation. Live provider validation remains pending.
 
+## Web app
+
+Visit the root URL and select **Try demo** for a fresh evaluation account, or create a persistent login with your own email and password. Choose the city, dietary preferences, allergies and budget before starting. Try “Order something spicy under 300”, “make it two”, and “checkout”. Review the total and use Confirm order only when ready. Orders above INR 2,000 require a second confirmation. Use Your orders for the accelerated simulator's status and cancellation; no real food is ordered.
+
+The web app uses POST /api/genie/chat/stream with the same chat payload and bearer authorization. SSE event names are start, tool, delta, done and error. Tool events are emitted as operations run; answer deltas are chunks of the validated final answer, not provider token streaming. GET /api/genie/conversations/{conversation_id} restores bounded user-owned messages, cart and active confirmation stage. Tokens and active conversation IDs are held in sessionStorage; logout revokes the token. A disconnected stream may have completed a mutation, so inspect cart or orders rather than automatically resending checkout.
+
+The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). Manual browser and mobile testing remains pending.
+
 ## Tests
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-The unit suite runs without network sockets. For the additional ASGI contract suite on an unrestricted local machine, run python -m unittest discover -s tests -p integration_auth.py -v.
+Run the frontend SSE parser tests with Node.js: `node --test tests/frontend_stream.test.cjs`. The unit suite runs without network sockets. For the additional ASGI contract suite on an unrestricted local machine, run python -m unittest discover -s tests -p integration_auth.py -v.
 
 See ARCHITECTURE.md for implementation decisions and the remaining project roadmap.
 
