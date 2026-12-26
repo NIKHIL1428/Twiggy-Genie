@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>Genie | Twiggy</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/stream.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Twiggy Genie home"><span class="brand-mark">t</span><span>twiggy<span class="brand-dot">.</span><small>GENIE</small></span></a>
+      <button id="newChat" class="nav-primary"><span>＋</span> New conversation</button>
+      <nav aria-label="Main navigation">
+        <button class="nav-item selected" id="chatNav"><span class="nav-symbol">✦</span> Genie chat</button>
+        <button class="nav-item" id="ordersNav"><span class="nav-symbol">◫</span> Your orders</button>
+        <button class="nav-item" id="profileNav"><span class="nav-symbol">◎</span> Food profile</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="small-label">YOUR PERSONAL GENIE</div><p>Tell me what you're craving. I'll handle the details.</p><div class="account-block"><span class="avatar">G</span><div><strong id="accountName">Guest</strong><small id="accountCity">Not signed in</small></div><button class="icon-button" id="logoutBtn" aria-label="Sign out" title="Sign out">↗</button></div></div>
+    </aside>
+    <main class="chat-region" aria-label="Genie conversation">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">t</span> twiggy.</div>
+        <div class="location"><span class="loc-pin">⌖</span><span><small>DELIVER TO</small><strong id="locationText">Choose your city</strong></span></div>
+        <div class="top-actions"><span class="mode-pill" id="modeBadge"><i></i> Genie ready</span><button id="mobileCart" class="outline-button mobile-only">Cart <span id="cartBadge">0</span></button><button class="icon-button mobile-only" id="mobileNewChat" aria-label="New conversation" title="New conversation">+</button><button class="icon-button mobile-only" id="mobileProfile" aria-label="Profile">◎</button></div>
+      </header>
+      <div class="chat-scroll" id="chatScroll">
+        <section id="welcome" class="welcome">
+          <div class="welcome-mark">✦</div>
+          <div class="eyebrow">TWIGGY GENIE</div>
+          <h1>What's on<br>your <em>mind?</em></h1>
+          <p>From cravings to checkout, just ask. I'll find food that fits your taste, budget and preferences.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Order something spicy under 300 that arrives in 30 minutes"><span class="suggestion-icon warm">♨</span><span><strong>Something spicy</strong><small>Under ₹300 · 30 min</small></span><span class="arrow">↗</span></button>
+            <button class="suggestion" data-prompt="Suggest a vegetarian lunch"><span class="suggestion-icon green">❋</span><span><strong>Healthy lunch</strong><small>Explore vegetarian options</small></span><span class="arrow">↗</span></button>
+            <button class="suggestion" data-prompt="Find a dessert under 150"><span class="suggestion-icon pink">◇</span><span><strong>A little treat</strong><small>Desserts under ₹150</small></span><span class="arrow">↗</span></button>
+          </div>
+        </section>
+        <section id="messages" class="messages" aria-live="polite" aria-relevant="additions text"></section>
+      </div>
+      <div class="composer-area">
+        <div id="confirmation" class="confirmation hidden" role="status"><div><strong id="confirmationTitle">Ready to order?</strong><p id="confirmationText">Review the cart and confirm before placing.</p></div><div class="confirm-actions"><button class="outline-button" id="declineBtn">Not yet</button><button class="primary-button" id="confirmBtn">Confirm order</button></div></div>
+        <form id="chatForm" class="composer"><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Ask Genie to find your next meal..." aria-label="Message Genie" required></textarea><button type="submit" id="sendBtn" class="send-button" aria-label="Send message">↑</button></form>
+        <div class="composer-footer"><span>Genie checks your food preferences and asks before ordering.</span><button id="mobileOrders" class="link-button mobile-only">Orders</button></div>
+      </div>
+    </main>
+    <aside class="cart-panel" id="cartPanel" aria-label="Your cart">
+      <header class="cart-header"><div><div class="eyebrow">YOUR ORDER</div><h2>Your cart <span id="cartCount">0</span></h2></div><button id="closeCart" class="icon-button mobile-only" aria-label="Close cart">×</button></header>
+      <div class="cart-body" id="cartBody">
+        <div class="cart-empty"><span class="empty-icon">◌</span><strong>Your cart is empty</strong><p>Tell Genie what you'd like to eat to get started.</p></div>
+      </div>
+      <div class="cart-footer">
+        <div class="cart-summary"><span>Subtotal</span><strong id="subtotal">₹0</strong></div>
+        <div class="cart-summary"><span>Estimated time</span><strong id="cartEta">—</strong></div>
+        <div class="cart-total"><span>Total</span><strong id="cartTotal">₹0</strong></div>
+        <button id="reviewBtn" class="primary-button wide" disabled>Review order <span>→</span></button>
+        <button id="clearCart" class="link-button danger" disabled>Clear cart</button>
+      </div>
+    </aside>
+  </div>
+  <div id="drawerOverlay" class="drawer-overlay hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <dialog id="authDialog" class="dialog auth-dialog">
+    <div class="dialog-brand"><span class="brand-mark">t</span><strong>twiggy.</strong></div>
+    <h2>Welcome to Genie</h2><p>Sign in or try a fresh demo account to start ordering.</p>
+    <div class="auth-tabs" role="tablist"><button id="loginTab" class="active" role="tab">Sign in</button><button id="signupTab" role="tab">Create account</button><button id="demoTab" role="tab">Try demo</button></div>
+    <form id="authForm">
+      <div id="credentialFields"><label>Email<input type="email" id="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Password"></label></div>
+      <div id="authProfile" class="hidden">
+        <label>Delivery city<select id="authCity"><option>Bengaluru</option><option>Delhi</option><option>Mumbai</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
+        <label>Diet<select id="authDiet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+        <label>Allergies <small>(comma separated)</small><input id="authAllergens" placeholder="peanut, dairy"></label>
+        <label>Default budget (₹)<input type="number" id="authBudget" min="1" max="100000" value="500"></label>
+      </div>
+      <div id="authError" class="form-error hidden" role="alert"></div>
+      <button type="submit" class="primary-button wide" id="authSubmit">Sign in</button>
+    </form>
+  </dialog>
+
+  <dialog id="profileDialog" class="dialog">
+    <header class="dialog-header"><div><div class="eyebrow">PREFERENCES</div><h2>Your food profile</h2></div><button class="icon-button" id="closeProfile" aria-label="Close profile">×</button></header>
+    <form id="profileForm">
+      <label>City<select id="profileCity"><option>Bengaluru</option><option>Delhi</option><option>Mumbai</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
+      <label>Delivery address<input id="profileAddress" placeholder="Delivery address"></label>
+      <label>Diet<select id="profileDiet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+      <label>Allergies<input id="profileAllergens" placeholder="peanut, dairy"></label>
+      <label>Default budget (₹)<input type="number" id="profileBudget" min="1" max="100000"></label>
+      <div class="form-error hidden" id="profileError"></div>
+      <button type="submit" class="primary-button wide">Save preferences</button>
+    </form>
+  </dialog>
+
+  <dialog id="ordersDialog" class="dialog orders-dialog">
+    <header class="dialog-header"><div><div class="eyebrow">ORDER HISTORY</div><h2>Your orders</h2></div><button class="icon-button" id="closeOrders" aria-label="Close orders">×</button></header>
+    <div id="orderList" class="order-list" aria-live="polite"></div>
+  </dialog>
+</body>
+</html>
