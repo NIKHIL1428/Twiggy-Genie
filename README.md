@@ -167,6 +167,18 @@ In a browser exposing speech recognition, press **Mic**, allow microphone access
 
 Voice uses the browser's speech APIs, not an external key or backend audio endpoint. Before recording, the UI explains that the browser speech service may process audio online; Twiggy itself does not upload microphone audio or store recordings. Browser, microphone permissions, language recognition quality and provider availability can affect functionality. The current recognition locale is en-IN; Roman-Hindi phrases can be corrected in the draft, but general Hindi speech transcription is not guaranteed. Type instead when recognition is unsupported. Microphone and speech synthesis are mock-tested; real-device verification is pending.
 
+### Group ordering (bonus)
+
+Open Group orders, select an open restaurant, create a group, and share its invite link. A second signed-in user (or fresh demo account) opens the link and presses Join. The group cart updates through its shared API with five-second refreshes in the dialog. Each member can add or remove only their own quantities. All members must be in the restaurant's city; all diets and allergens apply conservatively to the entire group menu. The host budget caps the full group total; member budgets cap contributions.
+
+Invites are random, stored hashed, valid for 24 hours, and can be replaced by the host. Group list/view/edit endpoints require membership; no email or address is exposed. A group supports up to 12 authenticated users. The host can transfer the shared draft exactly once into an empty personal cart, retaining group-wide diet/allergen restrictions. The group then locks. Transfer never places an order: the same normal preview/confirmation protocol is still required. Subsequent personal-cart edits are the host's responsibility; there is no payment splitting, member-specific fulfillment or real payment. Group membership and constraints are rechecked transactionally at transfer. Browser and actual HTTP checks remain pending; use `python scripts/group_smoke.py` against the running server.
+
+### Is Genie connected to an LLM?
+
+The optional OpenAI-compatible adapter is implemented and tested with mocked provider responses. By default, or when a provider fails, Genie runs the deterministic RulePlanner: regex/aliases extract intent, catalogue search returns real data, and the central commerce tools validate constraints and confirmation. No real LLM has been verified yet. The chat response mode tells you whether an LLM supplied a valid plan or the rules were used.
+
+Set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY as private environment variables in the server's terminal, restart the unified server and run `python scripts/llm_smoke.py` from another terminal. The script fails if the reported mode is deterministic, and checks a constrained cart preview without placing an order. Provider configuration is private; do not commit credentials. Choose a current model supported by your provider. The model only suggests a typed plan and does not authorize checkout.
+
 ## Tests
 
 ```powershell

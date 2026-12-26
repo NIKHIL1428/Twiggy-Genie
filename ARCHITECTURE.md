@@ -52,6 +52,10 @@ erDiagram
   USERS ||--o{ ORDERS : owns
   USERS ||--o{ CONVERSATIONS : owns
   CONFIRMATIONS ||--o| ORDERS : authorizes
+  USERS ||--o{ FOOD_GROUPS : hosts
+  USERS ||--o{ FOOD_GROUP_MEMBERS : joins
+  FOOD_GROUPS ||--o{ FOOD_GROUP_MEMBERS : contains
+  FOOD_GROUP_MEMBERS ||--o{ FOOD_GROUP_ITEMS : contributes
 ```
 
 Catalogue identifiers are preserved from the immutable dataset; order snapshots include authoritative cart prices and delivery profile. Confirmations store only hashed IDs. No user-controlled request field can override owner identity.
@@ -84,3 +88,10 @@ Roman-Hindi aliases normalize a limited vocabulary before deterministic intent e
 ## Browser voice boundary
 
 The browser speech recognition adapter writes final transcript text to an editable draft, never invokes the chat endpoint, and stops on navigation or session loss. Conversation submission remains a deliberate user action. Speech synthesis is explicit per assistant response and can be stopped. No microphone recordings or new server-side audio storage exist. Browser speech services may perform online processing; microphone permission and a disclosure precede capture. Feature detection preserves text-only operation on unsupported browsers. Tests use mock speech API implementations; real device behavior remains unverified.
+
+
+## Group-order draft isolation
+
+A group selects one restaurant and has authenticated members and per-member item quantities in separate SQL tables. A high-entropy invite is hashed at rest and expires after 24 hours. The group API returns only pseudonymous member labels and subtotals, not user IDs, emails, addresses or raw invites (the host receives a new code only on creation/rotation). Membership, the union of diets/allergens, per-member contribution budgets and host total budget are validated on each increase and again on transfer. Shared group safety is deliberately conservative: all dishes must meet every participant's diet/allergy restrictions, with no claim about real-world cross-contamination. Transfer requires an empty host cart and atomically writes validated quantities and group limits while locking the draft. Checkout is not duplicated; the host uses the existing confirmation state machine. Polling provides simple shared-cart refresh for the demo; no payments, group split billing or real-time sockets are implemented.
+
+The optional LLM provider is not required for the core agent. A successful live LLM plan is identifiable through the reply mode; a local HTTP smoke script verifies that mode and constraints without ordering. Deterministic fallback is intentionally visible rather than represented as model success.

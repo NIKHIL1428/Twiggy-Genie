@@ -14,6 +14,8 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [x] Owner confirmed local browser ordering works (deployment and mobile checks remain pending).
 - [x] Owner-run HTTP order SSE smoke test: bearer protection, cross-user denial, cancellation update and terminal event passed on 2026-12-27.
 - [ ] Verify voice input, manual read aloud and live tracking card on a real browser/device.
+- [ ] Verify group collaboration in two browser sessions and the real HTTP group smoke test.
+- [ ] Configure private LLM credentials and verify live provider with scripts/llm_smoke.py.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.
 
