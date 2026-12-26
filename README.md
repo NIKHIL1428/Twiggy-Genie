@@ -155,11 +155,17 @@ With the unified ASGI server running, verify the real HTTP stream with:
 python scripts/order_stream_smoke.py
 ```
 
-This uses fresh demo users and a simulated order, checks bearer protection and cross-user isolation, then cancels it and verifies the terminal SSE event. The socket-free stream tests passed; this live smoke test and updated browser card still need owner verification.
+This uses fresh demo users and a simulated order, checks bearer protection and cross-user isolation, then cancels it and verifies the terminal SSE event. The socket-free stream tests passed, and the owner ran the real HTTP smoke test successfully on 2026-12-27: `PASS: authenticated order SSE, cross-user denial, cancellation update and terminal event`. Updated browser card visual verification remains pending.
 
 ### Hinglish examples
 
 Roman-Hindi aliases support common ordering, dietary restrictions, budgets, delivery times, quantity changes, tracking and cancellation. Example: `300 ke andar kuch teekha mangao, 30 minute mein, moongfali nahi, main veg hoon`. Explicit approval remains required; `haan kar do` is an accepted exact approval, but mixed messages cannot authorize checkout. Unsupported expressions may require clarification; this is not full multilingual translation or Hindi-language response generation.
+
+### Voice ordering (bonus)
+
+In a browser exposing speech recognition, press **Mic**, allow microphone access and speak in Indian English. The recognized text is appended to the editable composer; review it and press Send deliberately. Spoken approval is never sent automatically. Press **Stop** to abandon capture. Assistant replies offer a **Read aloud** button when browser speech synthesis is available. Audio is never automatically played or captured.
+
+Voice uses the browser's speech APIs, not an external key or backend audio endpoint. Before recording, the UI explains that the browser speech service may process audio online; Twiggy itself does not upload microphone audio or store recordings. Browser, microphone permissions, language recognition quality and provider availability can affect functionality. The current recognition locale is en-IN; Roman-Hindi phrases can be corrected in the draft, but general Hindi speech transcription is not guaranteed. Type instead when recognition is unsupported. Microphone and speech synthesis are mock-tested; real-device verification is pending.
 
 ## Tests
 
@@ -167,7 +173,7 @@ Roman-Hindi aliases support common ordering, dietary restrictions, budgets, deli
 python -m unittest discover -s tests -v
 ```
 
-Run the frontend SSE parser tests with Node.js: `node --test tests/frontend_stream.test.cjs`. The unit suite runs without network sockets. For the additional ASGI contract suite on an unrestricted local machine, run python -m unittest discover -s tests -p integration_auth.py -v.
+Run the frontend SSE and voice tests with Node.js: `node --test tests/frontend_stream.test.cjs tests/frontend_voice.test.cjs`. The unit suite runs without network sockets. For the additional ASGI contract suite on an unrestricted local machine, run python -m unittest discover -s tests -p integration_auth.py -v.
 
 See ARCHITECTURE.md for implementation decisions and the remaining project roadmap.
 

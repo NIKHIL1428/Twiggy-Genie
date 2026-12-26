@@ -79,3 +79,8 @@ The deterministic evaluator operates in-process against the same authenticated f
 The authenticated order SSE endpoint verifies ownership before opening a response and revalidates the bearer during each bounded observation loop. It emits only order ID, status and transition time, plus terminal, timeout and heartbeat events. Browser cards consume read-only updates, stop on navigation/logout and can reconnect without resubmitting a mutation; history restores the last owned order snapshot. The simulator is still the single source of truth. A two-second interval and bounded observation window suit the short demo; production scale would require an event bus or asynchronous notification service rather than sleeping in per-stream workers.
 
 Roman-Hindi aliases normalize a limited vocabulary before deterministic intent extraction. They preserve explicit diet, budget, allergy and time constraints, including unknown explicit allergens which fail closed. Consent matching remains exact on original text; model and normalization cannot generate consent.
+
+
+## Browser voice boundary
+
+The browser speech recognition adapter writes final transcript text to an editable draft, never invokes the chat endpoint, and stops on navigation or session loss. Conversation submission remains a deliberate user action. Speech synthesis is explicit per assistant response and can be stopped. No microphone recordings or new server-side audio storage exist. Browser speech services may perform online processing; microphone permission and a disclosure precede capture. Feature detection preserves text-only operation on unsupported browsers. Tests use mock speech API implementations; real device behavior remains unverified.

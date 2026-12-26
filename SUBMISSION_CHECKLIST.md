@@ -12,6 +12,8 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [ ] Verify a real external MCP client (Inspector, Claude Desktop or Cursor) on the final deployment.
 - [x] All 40 official sample intents evaluated through the deterministic agent and tools in process; actual results, failures, latency, costs and limitations documented.
 - [x] Owner confirmed local browser ordering works (deployment and mobile checks remain pending).
+- [x] Owner-run HTTP order SSE smoke test: bearer protection, cross-user denial, cancellation update and terminal event passed on 2026-12-27.
+- [ ] Verify voice input, manual read aloud and live tracking card on a real browser/device.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.
 
