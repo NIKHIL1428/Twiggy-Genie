@@ -2,6 +2,8 @@
 from pathlib import Path
 import sqlite3
 from fastapi import Depends, FastAPI, Header, HTTPException
+from .catalogue import Catalogue
+from .search import CatalogueService, SearchFilters, RestaurantResult, MenuResult
 from .models import Account, Login, Profile, Signup, Token
 from .store import Store, default_db_path
 
@@ -9,6 +11,8 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="Twiggy Commerce API", version="0.1.0")
     store = Store(db_path or default_db_path())
     app.state.store = store
+    catalogue_service = CatalogueService(Catalogue.load())
+    app.state.catalogue = catalogue_service
 
     def bearer(authorization: str | None = Header(default=None)) -> str:
         parts = (authorization or "").split()
@@ -59,6 +63,17 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             return store.update_profile(user.id, profile)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+
+    @app.post("/api/restaurants/search", response_model=list[RestaurantResult])
+    def search_restaurants(filters: SearchFilters, user: Account = Depends(current_user)):
+        return catalogue_service.search(user.profile, filters)
+
+    @app.get("/api/restaurants/{restaurant_id}/menu", response_model=MenuResult)
+    def get_menu(restaurant_id: str, user: Account = Depends(current_user)):
+        try:
+            return catalogue_service.menu(user.profile, restaurant_id)
+        except KeyError:
+            raise HTTPException(404, "Restaurant not found in your city")
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
