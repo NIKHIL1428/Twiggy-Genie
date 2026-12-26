@@ -1,0 +1,98 @@
+import tempfile
+import unittest
+from pathlib import Path
+from backend.agent import GenieAgent
+from backend.agent_models import ChatRequest
+from backend.cart import CartService,AddItem
+from backend.cart_repository import CartRepository
+from backend.catalogue import Catalogue
+from backend.checkout import CheckoutService
+from backend.conversation import ConversationRepository
+from backend.mcp_tools import ToolFacade
+from backend.models import Profile
+from backend.order_repository import OrderRepository
+from backend.order_service import OrderService
+from backend.search import CatalogueService
+from backend.store import Store
+
+class AgentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.catalogue=Catalogue.load()
+
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store=Store(Path(self.temp.name)/"test.sqlite3")
+        self.cart=CartService(CartRepository(self.store),self.catalogue)
+        orders=OrderRepository(self.store)
+        self.facade=ToolFacade(self.store,CatalogueService(self.catalogue),self.cart,CheckoutService(self.cart,orders),OrderService(orders))
+        self.agent=GenieAgent(self.facade,ConversationRepository(self.store))
+        self.user=self.account(diet="veg",allergens=["peanut"],budget=500)
+
+    def account(self,**changes):
+        p=Profile(**({"diet":"nonveg","city":"Bengaluru"}|changes))
+        return self.store.authenticate(self.store.create_user(p))
+
+    def chat(self,message,previous=None,user=None):
+        return self.agent.chat(user or self.user,ChatRequest(message=message,conversation_id=previous.conversation_id if previous else None))
+
+    def test_spicy_budget_allergen_eta_preview_then_yes(self):
+        reply=self.chat("order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian")
+        self.assertTrue(reply.confirmation_required,reply.text)
+        self.assertIsNone(reply.order)
+        self.assertLessEqual(reply.cart.total,300)
+        self.assertLessEqual(reply.cart.eta_minutes,30)
+        self.assertTrue(all(i.dish.veg_type=="veg" and "peanut" not in i.dish.allergens for i in reply.cart.items))
+        self.assertNotIn("confirmation_id",reply.model_dump_json())
+        confirmed=self.chat("yes",reply)
+        self.assertEqual(confirmed.order.status,"PLACED")
+        self.assertEqual(confirmed.cart.total,0)
+        repeat=self.chat("yes",confirmed)
+        self.assertIsNone(repeat.order)
+
+    def test_ambiguous_and_multi_turn_edit(self):
+        a=self.chat("something nice")
+        self.assertFalse(a.confirmation_required)
+        self.assertIn("?",a.text)
+        b=self.chat("dosa",a)
+        self.assertTrue(b.confirmation_required,b.text)
+        c=self.chat("make it two",b)
+        if c.cart.total<=500 and c.confirmation_required:
+            self.assertEqual(c.cart.items[0].quantity,2)
+        self.assertIsNone(c.order)
+        self.assertIsNone(self.chat("yes but add another item",c).order)
+
+    def test_allergy_refusal_and_no_order(self):
+        user=self.account(allergens=["shellfish"])
+        a=self.chat("I want prawn curry",user=user)
+        self.assertFalse(a.confirmation_required)
+        self.assertFalse(a.cart.items)
+        self.assertIn("alternative",a.text)
+
+    def test_high_value_needs_two_distinct_yes_turns(self):
+        user=self.account()
+        self.cart.add(user.id,AddItem(dish_id="D0001",quantity=8))
+        # Quantity edit creates a preview for the existing high-value cart.
+        a=self.chat("make it ten",user=user)
+        self.assertEqual(a.confirmation_stage,1)
+        b=self.chat("yes",a,user)
+        self.assertEqual(b.confirmation_stage,2)
+        self.assertIsNone(b.order)
+        c=self.chat("yes",b,user)
+        self.assertEqual(c.order.status,"PLACED")
+
+    def test_negative_and_unknown_confirmation_never_place(self):
+        a=self.chat("something spicy under 300")
+        self.assertTrue(a.confirmation_required)
+        b=self.chat("no",a)
+        self.assertFalse(b.confirmation_required)
+        self.assertIsNone(self.chat("yes",b).order)
+        self.assertTrue(self.chat("my cart",b).cart.items)
+
+    def test_cart_constraint_persists_after_edit(self):
+        a=self.chat("something spicy under 300")
+        b=self.chat("make it ten",a)
+        self.assertLessEqual(b.cart.total,300)
+        self.assertFalse(b.confirmation_required)
+        self.assertIsNone(b.order)
