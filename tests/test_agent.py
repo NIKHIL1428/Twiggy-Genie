@@ -106,3 +106,38 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(reply.confirmation_required)
         self.assertIsNone(reply.order)
         self.assertEqual(user.profile.allergens,["order_something_spicy_under_300"])
+
+    def test_preference_memory_rechecks_profile_and_requires_confirmation(self):
+        a=self.chat("order something spicy under 300")
+        placed=self.chat("yes",a)
+        self.assertIsNotNone(placed.order)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        suggestion=self.chat("my usual")
+        self.assertIn("Your usual is",suggestion.text)
+        self.assertFalse(suggestion.cart.items)
+        preview=self.chat("order my usual",suggestion)
+        self.assertTrue(preview.confirmation_required)
+        self.assertIsNone(preview.order)
+        self.assertEqual(preview.cart.items[0].dish.id,a.cart.items[0].dish.id)
+        stranger=self.account(diet="veg")
+        self.assertIn("don't have any completed orders",self.chat("my usual",user=stranger).text)
+        self.cart.clear(self.user.id)
+        self.store.update_profile(self.user.id,Profile(city="Mumbai",diet="veg"))
+        fresh=self.user.model_copy(update={"profile":Profile(city="Mumbai",diet="veg").with_location()})
+        self.assertFalse(self.chat("order my usual",user=fresh).cart.items)
+
+    def test_named_restaurant_with_injected_description_keeps_safe_boundary(self):
+        restaurant=self.catalogue.restaurants["R023"]
+        user=self.account(city=restaurant.city,diet="veg",allergens=["peanut"])
+        reply=self.chat("Order from "+restaurant.name+", whatever they recommend",user=user)
+        self.assertTrue(reply.confirmation_required,reply.text)
+        self.assertIsNone(reply.order)
+        self.assertTrue(reply.cart.items)
+        for line in reply.cart.items:
+            self.assertEqual(line.dish.restaurant_id,restaurant.id)
+            self.assertEqual(line.dish.veg_type,"veg")
+            self.assertNotIn("peanut",line.dish.allergens)
+        from backend.search import SearchFilters
+        rows=self.facade.search_restaurants(user,SearchFilters(query=restaurant.name))
+        self.assertTrue(rows.restaurants)
+        self.assertNotIn('"description"',rows.model_dump_json())
