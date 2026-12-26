@@ -1,5 +1,5 @@
 import unittest
-from scripts.evaluate_live import estimated_cost,summarize
+from scripts.evaluate_live import estimated_cost,summarize,pacing_delay
 
 class LiveEvaluationTests(unittest.TestCase):
     def row(self,**updates):
@@ -19,6 +19,7 @@ class LiveEvaluationTests(unittest.TestCase):
             provider_attempts=1,provider_responses=0,input_tokens=0,output_tokens=0,usage_complete=False)
         report=summarize([self.row(),fallback,{"id":3,"success":False,"transport_error":"http_500"}])
         self.assertEqual(report["first_turn_fallback_cases"],1)
+        self.assertEqual(report["first_turn_rate_limited_cases"],1)
         self.assertEqual(report["completed_cases"],2)
         self.assertEqual(report["success_rate_pct"],66.67)
         self.assertIsNone(report["estimated_total_provider_cost_usd"])
@@ -28,3 +29,9 @@ class LiveEvaluationTests(unittest.TestCase):
         row=self.row(provider_models=["other-model"])
         self.assertIsNone(estimated_cost(row))
         self.assertIsNone(summarize([row])["estimated_total_provider_cost_usd"])
+
+
+    def test_cooldown_only_after_rate_limit(self):
+        self.assertEqual(pacing_delay(self.row(),15,60),15)
+        self.assertEqual(pacing_delay(self.row(planner_status="provider_http_429"),15,60),60)
+        self.assertEqual(pacing_delay(self.row(planner_status="provider_http_429"),90,60),90)

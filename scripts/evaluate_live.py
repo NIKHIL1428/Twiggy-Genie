@@ -58,6 +58,7 @@ def summarize(rows):
         "success_rate_pct":round(100*sum(r["success"] for r in complete)/len(rows),2),
         "cases_with_observed_violations":sum(bool(r["violations"]) for r in complete),
         "constraint_violations_observed":sum(len(r["violations"]) for r in complete),
+        "first_turn_rate_limited_cases":sum(r["planner_status"]=="provider_http_429" for r in complete),
         "first_turn_llm_cases":sum(r["first_mode"]=="llm" for r in complete),
         "first_turn_fallback_cases":sum(r["first_mode"]!="llm" and r["planner_status"]!="not_needed" for r in complete),
         "first_turn_deterministic_by_design_cases":sum(r["planner_status"]=="not_needed" for r in complete),
@@ -72,13 +73,21 @@ def summarize(rows):
         "cost_basis":"Published non-cached GPT-OSS 20B rates, USD 0.17 input and 0.36 output per million tokens; ignores free-tier discounts; incomplete counters imply unknown total.",
         "results":rows}
 
+def pacing_delay(row,normal_seconds,rate_limit_seconds):
+    """Pause subsequent requests after a provider 429; never replay a checkout."""
+    if row.get("planner_status")=="provider_http_429":
+        return max(normal_seconds,rate_limit_seconds)
+    return normal_seconds
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base",default="http://127.0.0.1:8000")
     parser.add_argument("--output",type=Path,default=Path("evals/live_groq.json"))
-    parser.add_argument("--pause-seconds",type=float,default=3)
+    parser.add_argument("--pause-seconds",type=float,default=15)
+    parser.add_argument("--rate-limit-pause-seconds",type=float,default=60)
     args=parser.parse_args()
-    if args.pause_seconds<0:parser.error("--pause-seconds must be nonnegative")
+    if args.pause_seconds<0 or args.rate_limit_pause_seconds<0:parser.error("Pause durations must be nonnegative")
     cases=json.loads((DATASET/"intents.json").read_text(encoding="utf-8"))
     catalogue=Catalogue.load()
     client=LiveClient(args.base)
@@ -95,7 +104,11 @@ def main():
             row={"id":case["id"],"success":False,"transport_error":f"http_{exc.code}" if isinstance(exc,HTTPError) else type(exc).__name__}
         rows.append(row)
         print(f'{n+1}/{len(cases)} id={case["id"]} '+("PASS" if row["success"] else "FAIL")+" "+row.get("planner_status",row.get("transport_error","")),flush=True)
-        if n+1<len(cases):time.sleep(args.pause_seconds)
+        if n+1<len(cases):
+            delay=pacing_delay(row,args.pause_seconds,args.rate_limit_pause_seconds)
+            if delay>args.pause_seconds:
+                print(f"Provider rate limit; waiting {delay:g}s before the next independent case.",flush=True)
+            time.sleep(delay)
     report=summarize(rows)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps(report,indent=2,ensure_ascii=True)+"\n",encoding="utf-8")
