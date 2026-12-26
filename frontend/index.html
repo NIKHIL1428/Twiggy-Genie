@@ -73,7 +73,7 @@
       <div id="authProfile" class="hidden">
         <label>Delivery city<select id="authCity"><option>Bengaluru</option><option>Delhi</option><option>Mumbai</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
         <label>Diet<select id="authDiet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
-        <label>Allergies <small>(comma separated)</small><input id="authAllergens" placeholder="peanut, dairy"></label>
+        <label>Allergies <small>Optional; list only actual allergens, e.g. peanut, dairy. Leave blank if none.</small><input id="authAllergens" placeholder="peanut, dairy"></label>
         <label>Default budget (₹)<input type="number" id="authBudget" min="1" max="100000" value="500"></label>
       </div>
       <div id="authError" class="form-error hidden" role="alert"></div>
@@ -87,7 +87,7 @@
       <label>City<select id="profileCity"><option>Bengaluru</option><option>Delhi</option><option>Mumbai</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
       <label>Delivery address<input id="profileAddress" placeholder="Delivery address"></label>
       <label>Diet<select id="profileDiet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
-      <label>Allergies<input id="profileAllergens" placeholder="peanut, dairy"></label>
+      <label>Allergies <small>List actual allergens only. Leave blank if none; unrecognised entries block food recommendations.</small><input id="profileAllergens" placeholder="peanut, dairy"></label>
       <label>Default budget (₹)<input type="number" id="profileBudget" min="1" max="100000"></label>
       <div class="form-error hidden" id="profileError"></div>
       <button type="submit" class="primary-button wide">Save preferences</button>
