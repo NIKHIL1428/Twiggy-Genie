@@ -183,7 +183,7 @@ Set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY as private environment variables in 
 .\scripts\start_groq.ps1
 ```
 
-The launcher prompts for the key with hidden input and sets the three variables in the current process only while the server runs; it does not write a secret to any file. Run `python scripts/llm_smoke.py` from a second terminal. For a different supported Groq model, use `-Model <model-id>`. Groq requests use JSON Object Mode with a bounded completion budget; GPT-OSS uses low reasoning effort and excludes reasoning text. The returned JSON is still validated by Pydantic. The model only suggests a typed plan and does not authorize checkout. Live Groq verification is pending until the owner sets their private key and executes the smoke test.
+The launcher checks that the port is free, prompts for the key with hidden input, and sends a synthetic preflight to Groq before starting the server. It sets the three variables in the current process only while the server runs; it does not write a secret to any file. If preflight fails the server does not start. A safe diagnostic code (for example provider_http_401, provider_http_429, provider_invalid_response or provider_unreachable_or_timeout) identifies the error category without leaking the provider body or key. Run `python scripts/llm_smoke.py` from a second terminal. For a different supported Groq model, use `-Model <model-id>`. Groq requests use JSON Object Mode with a bounded completion budget; GPT-OSS uses low reasoning effort and excludes reasoning text. The returned JSON is still validated by Pydantic. The model only suggests a typed plan and does not authorize checkout. Live Groq verification is pending until the owner sets their private key and executes the smoke test.
 
 ## Tests
 
