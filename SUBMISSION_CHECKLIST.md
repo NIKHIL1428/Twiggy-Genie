@@ -4,7 +4,9 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 
 - [ ] Repository is public and was created after the brief unlocked. Verify the creation timestamp against the official unlock time; currently private.
 - [ ] No secrets in the repo or its history. Run a full tracked-file and historical secret scan before making public.
+- [ ] Container build, persistent storage and deployment smoke checks pass on a Docker-enabled host.
 - [ ] Live link works in an incognito window. Deploy, then verify anonymous entry, test login and user flow.
+- [ ] Verify provider abuse controls before enabling a private LLM key on a public deployment.
 - [ ] README.md includes setup, .env.example, tested logins, feature status and an accurate AI usage log.
 - [ ] ARCHITECTURE.md includes system diagram, data model and trade-offs.
 - [ ] Required endpoints and tool names kept exactly: POST /api/eval/token, /mcp; search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.

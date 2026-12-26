@@ -1,0 +1,49 @@
+# Deployment runbook
+
+The application is a single FastAPI/Streamable HTTP MCP service that serves its own web UI. Use one instance because SQLite storage and in-process turn locks are not designed for horizontally scaled workers. This is a simulated food-ordering evaluation environment, not a live merchant or payment system.
+
+## Container (local or hosting platform)
+
+Build and run from the repository root with Docker installed:
+
+```powershell
+docker build -t twiggy-genie .
+docker volume create twiggy-eval-data
+docker run --rm --name twiggy-genie -p 127.0.0.1:18000:8000 -v twiggy-eval-data:/data twiggy-genie
+```
+
+Use http://127.0.0.1:18000/ and http://127.0.0.1:18000/mcp. The image runs as a non-root user, copies only application code and the required catalogue JSON files, and uses a volume for SQLite. No API credentials, local database, logs or evaluation reports are baked into the image. Port 18000 on the host is deliberately separate from the usual local 8000 server.
+
+For a hosted container:
+
+- Deploy the Dockerfile; expose the platform-assigned PORT (defaults to 8000). Health check: GET /health.
+- Mount persistent writable storage at /data (UID/GID 10001); set TWIGGY_DB=/data/twiggy.sqlite3. If the host only supports ephemeral disks, document that accounts, orders and conversations reset on restart or redeploy. Never upload your local database.
+- Use a single worker and single replica. Keep HTTPS enabled at the hosting ingress.
+- Set TWIGGY_MCP_ALLOWED_HOSTS to your exact deployed hostname (no scheme, port or wildcard); set TWIGGY_MCP_ALLOWED_ORIGINS to your actual HTTPS origin and any trusted MCP Inspector origin. Do not disable the checks for convenience.
+- Leave LLM_BASE_URL, LLM_MODEL and LLM_API_KEY unset for a zero-provider-usage deployment. The deterministic planner remains functional. If you subsequently enable Groq, configure its credentials via the host secret settings, not Docker build arguments or repository files.
+- A public evaluation deployment intentionally offers unauthenticated test-account creation. Before enabling a private provider key on a public endpoint, add and verify abuse controls (host-level rate limiting and provider spend/quota limits). A free Groq quota may run out; a paid account could incur charges. Keep provider mode disabled publicly until this is addressed.
+
+## Verify the running deployment
+
+Use a fresh test deployment and synthetic profiles only. Replace the URL with the actual deployed HTTPS origin for a remote check.
+
+```powershell
+python scripts/deployment_smoke.py --base http://127.0.0.1:18000
+python scripts/mcp_smoke.py --base http://127.0.0.1:18000
+python scripts/order_stream_smoke.py --base http://127.0.0.1:18000
+python scripts/group_smoke.py --base http://127.0.0.1:18000
+```
+
+The first command verifies health, frontend assets, unique signup/login, fresh evaluation account isolation and token revocation. The remaining commands create only simulated test orders/groups, checking MCP names and schemas, consent boundary, order stream, and group transfer. None invoke the model.
+
+Then open the live URL in an incognito window. Try guest entry, signup/login using a disposable identity, a constrained food request, confirmation, order tracking, browser console errors, and a narrow mobile viewport. Check the external MCP client against the exact /mcp endpoint. Verify that the health endpoint works after a restart and that saved state persists. Do not publish fabricated URLs or mark readiness complete until verified.
+
+## CI
+
+The proposed GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine, so the image build and container smoke tests remain unverified until CI or a Docker-enabled host runs them.
+
+## Final release gate
+
+- Complete secret review across full repository history and verify public visibility and creation timestamp against the brief before submission.
+- Confirm actual deployment link, test entry and external MCP client in a private browsing session.
+- Document any hosting limitations, model mode, actual measured evaluations, and final feature status.

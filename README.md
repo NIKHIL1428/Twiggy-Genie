@@ -22,6 +22,10 @@ python -m venv .venv
 
 Open the Genie web app at http://127.0.0.1:8000/. Health: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
 
+## Deployment preparation
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the container build, persistent SQLite storage, exact MCP host/origin configuration, secret handling, and no-LLM deployment smoke checks. The Dockerfile and CI workflow are prepared for a single-instance evaluation deployment. Docker build and the live hosted URL are not yet verified. Public hosting should default to deterministic mode until provider abuse controls are verified.
+
 ## Get an evaluation token
 
 ```powershell
