@@ -16,7 +16,9 @@ def run(base):
             return json.load(response)
     user=post("/api/eval/token",{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500})
     answer=post("/api/genie/chat",{"message":"Order something spicy under 300 within 30 minutes, no peanuts, vegetarian"},user["token"])
-    assert answer["mode"]=="llm","LLM not verified: provider not configured, unavailable, or response invalid; fallback was used."
+    if answer["mode"]!="llm":
+        status=answer.get("planner_status","diagnostics_not_available_restart_server")
+        raise SystemExit("FAIL: "+status+" (deterministic fallback; no credentials or provider body displayed)")
     assert answer["order"] is None,"Unexpected order"
     assert answer["confirmation_required"],"Expected cart preview"
     cart=answer["cart"]
