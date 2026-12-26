@@ -177,7 +177,13 @@ Invites are random, stored hashed, valid for 24 hours, and can be replaced by th
 
 The optional OpenAI-compatible adapter is implemented and tested with mocked provider responses. By default, or when a provider fails, Genie runs the deterministic RulePlanner: regex/aliases extract intent, catalogue search returns real data, and the central commerce tools validate constraints and confirmation. No real LLM has been verified yet. The chat response mode tells you whether an LLM supplied a valid plan or the rules were used.
 
-Set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY as private environment variables in the server's terminal, restart the unified server and run `python scripts/llm_smoke.py` from another terminal. The script fails if the reported mode is deterministic, and checks a constrained cart preview without placing an order. Provider configuration is private; do not commit credentials. Choose a current model supported by your provider. The model only suggests a typed plan and does not authorize checkout.
+Set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY as private environment variables in the server's terminal, restart the unified server and run `python scripts/llm_smoke.py` from another terminal. The script fails if the reported mode is deterministic, and checks a constrained cart preview without placing an order. Provider configuration is private; do not commit credentials. For the selected Groq provider, the recommended initial model is `openai/gpt-oss-20b`. Create your own API key at https://console.groq.com/keys (sign-in required). In the project terminal, stop the old server and run:
+
+```powershell
+.\scripts\start_groq.ps1
+```
+
+The launcher prompts for the key with hidden input and sets the three variables in the current process only while the server runs; it does not write a secret to any file. Run `python scripts/llm_smoke.py` from a second terminal. For a different supported Groq model, use `-Model <model-id>`. Groq requests use JSON Object Mode with a bounded completion budget; GPT-OSS uses low reasoning effort and excludes reasoning text. The returned JSON is still validated by Pydantic. The model only suggests a typed plan and does not authorize checkout. Live Groq verification is pending until the owner sets their private key and executes the smoke test.
 
 ## Tests
 
