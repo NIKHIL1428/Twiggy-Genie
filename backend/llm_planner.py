@@ -3,6 +3,7 @@ import json
 import os
 import re
 import urllib.request
+from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
 from pydantic import ValidationError
 from .agent_models import Plan
@@ -26,10 +27,14 @@ class CompatiblePlanner:
             return json.loads(response.read(262144))
 
     def plan_with_history(self,text,history,profile):
+        plan,mode,_=self.plan_with_diagnostics(text,history,profile)
+        return plan,mode
+
+    def plan_with_diagnostics(self,text,history,profile):
         fallback=self.rules.plan(text)
         # Transaction-changing intents and exact approvals are handled by deterministic code.
         if fallback.action in ("quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual"):
-            return fallback,"deterministic"
+            return fallback,"deterministic","not_needed"
         schema=Plan.model_json_schema()
         context={k:profile.model_dump()[k] for k in ("diet","allergens","city","budget")}
         safe_history=[{"role":m["role"],"content":re.sub(r"O-[a-f0-9]{32}","[order id]",m["text"][:800],flags=re.I)}
@@ -51,12 +56,22 @@ class CompatiblePlanner:
             if self.model in ("openai/gpt-oss-20b","openai/gpt-oss-120b"):
                 payload.update(reasoning_effort="low",include_reasoning=False)
         try:
-            reply=self.transport(payload)
+            try:
+                reply=self.transport(payload)
+            except HTTPError as exc:
+                if not self.is_groq or exc.code!=400:
+                    raise
+                # Groq configuration can vary with model capabilities. One reduced
+                # request on 400 only; never retry authentication/rate limits.
+                minimal={"model":self.model,"messages":payload["messages"],"max_completion_tokens":1200}
+                reply=self.transport(minimal)
+            if reply.get("choices") and reply["choices"][0].get("finish_reason")=="length":
+                return fallback,"deterministic","provider_output_truncated"
             raw=reply["choices"][0]["message"]["content"].strip()
             raw=re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$","",raw,flags=re.I)
             proposed=Plan.model_validate_json(raw)
             if proposed.action not in ("order","search","clarify"):
-                return fallback,"deterministic"
+                return fallback,"deterministic","provider_disallowed_action"
             if fallback.action in ("order","search"):
                 # Never weaken the rule parser's explicit constraints or change a named user request.
                 from .agent import GenieAgent
@@ -69,15 +84,21 @@ class CompatiblePlanner:
             elif proposed.action=="order":
                 # A vague statement must not become an unsolicited cart mutation.
                 if not re.search(r"\b(?:order|add|get me|chahiye|mangwa|mangao|khana|lao)\b",text,re.I):
-                    return fallback,"deterministic"
+                    return fallback,"deterministic","provider_unsafe_mutation"
                 if not (proposed.query or proposed.cuisine or proposed.requirements.diet or proposed.min_spice):
-                    return fallback,"deterministic"
+                    return fallback,"deterministic","provider_incomplete_plan"
                 from .agent import GenieAgent
                 proposed=GenieAgent._merge_clarification(proposed,fallback.requirements)
-            return proposed,"llm"
-        except (OSError,ValueError,KeyError,TypeError,IndexError,AttributeError,ValidationError):
-            # No credentials, provider body or private exception details appear in tool traces.
-            return fallback,"deterministic"
+            return proposed,"llm","provider_ok"
+        except HTTPError as exc:
+            # Only expose status codes, never request headers, response body or exception text.
+            return fallback,"deterministic",f"provider_http_{exc.code}"
+        except (TimeoutError,URLError):
+            return fallback,"deterministic","provider_unreachable_or_timeout"
+        except OSError:
+            return fallback,"deterministic","provider_unreachable_or_timeout"
+        except (ValueError,KeyError,TypeError,IndexError,AttributeError,ValidationError):
+            return fallback,"deterministic","provider_invalid_response"
 
 def configured_planner(rules:RulePlanner):
     url,model,key=(os.getenv("LLM_BASE_URL",""),os.getenv("LLM_MODEL",""),os.getenv("LLM_API_KEY",""))

@@ -153,3 +153,18 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(confirmed.order.status,"PLACED")
         track=self.chat("mera order ka status batao",confirmed)
         self.assertEqual(track.order.order_id,confirmed.order.order_id)
+
+    def test_provider_diagnostic_is_exposed_without_secret_and_fallback_safe(self):
+        from urllib.error import HTTPError
+        from backend.llm_planner import CompatiblePlanner
+        def fail(_):
+            raise HTTPError("https://api.groq.com",401,"synthetic private details",None,None)
+        self.agent.planner=CompatiblePlanner(self.agent.planner,"https://api.groq.com/openai/v1",
+            "openai/gpt-oss-20b","fake-local-test-key",fail)
+        reply=self.chat("order something spicy under 300")
+        self.assertEqual(reply.mode,"deterministic")
+        self.assertEqual(reply.planner_status,"provider_http_401")
+        self.assertTrue(reply.confirmation_required)
+        self.assertIsNone(reply.order)
+        self.assertNotIn("synthetic private details",reply.model_dump_json())
+        self.assertNotIn("fake-local-test-key",reply.model_dump_json())

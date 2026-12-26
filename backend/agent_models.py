@@ -36,6 +36,7 @@ class ChatReply(BaseModel):
     order: OrderReceipt|None=None
     trace: list[ToolTrace]=Field(default_factory=list)
     mode: Literal["deterministic","llm"]="deterministic"
+    planner_status: str="not_configured"
 
 
 class ChatMessage(BaseModel):

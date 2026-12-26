@@ -57,3 +57,28 @@ class LLMPlannerTests(unittest.TestCase):
         self.assertNotIn("max_tokens",sent[0])
         self.assertNotIn("private example address",json.dumps(sent[0]))
         self.assertNotIn("fake-local-test-key",json.dumps(sent[0]))
+
+    def test_provider_400_retries_minimal_and_401_does_not_retry(self):
+        from urllib.error import HTTPError
+        sent=[]
+        def retry(payload):
+            sent.append(payload)
+            if len(sent)==1:raise HTTPError("https://api.groq.com",400,"redacted",None,None)
+            return {"choices":[{"message":{"content":'{"action":"order","min_spice":3}'}}]}
+        p=CompatiblePlanner(self.rules,"https://api.groq.com/openai/v1","openai/gpt-oss-20b","fake-local-test-key",retry)
+        self.assertEqual(p.plan_with_diagnostics("order something spicy",[],self.profile)[2],"provider_ok")
+        self.assertEqual(len(sent),2)
+        self.assertNotIn("response_format",sent[1])
+        calls=[]
+        def bad_key(payload):
+            calls.append(payload)
+            raise HTTPError("https://api.groq.com",401,"private fake detail",None,None)
+        p.transport=bad_key
+        self.assertEqual(p.plan_with_diagnostics("order something spicy",[],self.profile)[2],"provider_http_401")
+        self.assertEqual(len(calls),1)
+
+    def test_invalid_and_truncated_provider_responses_are_distinguished(self):
+        p=self.planner({"action":"invented"})
+        self.assertEqual(p.plan_with_diagnostics("something spicy",[],self.profile)[2],"provider_invalid_response")
+        p.transport=lambda _ : {"choices":[{"finish_reason":"length","message":{"content":""}}]}
+        self.assertEqual(p.plan_with_diagnostics("something spicy",[],self.profile)[2],"provider_output_truncated")
