@@ -6,6 +6,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from .streaming import chat_events
 from .order_stream import order_events
+from .groups import GroupService
+from .group_models import GroupCreate,GroupJoin,GroupInvite,GroupView,GroupSummary
 from .catalogue import Catalogue
 from .agent import GenieAgent
 from .agent_models import ChatRequest, ChatReply, ChatHistory
@@ -36,6 +38,8 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     app.state.checkout = checkout_service
     app.state.orders = order_service
     app.state.cart = cart_service
+    group_service=GroupService(cart_service)
+    app.state.groups=group_service
     app.state.catalogue = catalogue_service
     facade = ToolFacade(store,catalogue_service,cart_service,checkout_service,order_service)
     planner = configured_planner(RulePlanner([d.name for d in catalogue.dishes.values()],[r.name for r in catalogue.restaurants.values()]))
@@ -163,6 +167,34 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     @app.post("/api/orders/{order_id}/cancel", response_model=OrderReceipt)
     def cancel_order(order_id: str, user: Account = Depends(current_user)):
         return cart_call(order_service.cancel, user.id, order_id)
+
+    @app.post("/api/groups",response_model=GroupInvite,status_code=201)
+    def create_group(request:GroupCreate,user:Account=Depends(current_user)):
+        return cart_call(group_service.create,user.id,request.restaurant_id)
+
+    @app.get("/api/groups",response_model=list[GroupSummary])
+    def list_groups(user:Account=Depends(current_user)):
+        return group_service.list(user.id)
+
+    @app.post("/api/groups/join",response_model=GroupView)
+    def join_group(request:GroupJoin,user:Account=Depends(current_user)):
+        return cart_call(group_service.join,user.id,request.invite_code)
+
+    @app.get("/api/groups/{group_id}",response_model=GroupView)
+    def view_group(group_id:str,user:Account=Depends(current_user)):
+        return cart_call(group_service.get,user.id,group_id)
+
+    @app.post("/api/groups/{group_id}/invite",response_model=GroupInvite)
+    def rotate_group_invite(group_id:str,user:Account=Depends(current_user)):
+        return cart_call(group_service.rotate_invite,user.id,group_id)
+
+    @app.put("/api/groups/{group_id}/items/{dish_id}",response_model=GroupView)
+    def set_group_item(group_id:str,dish_id:str,request:SetQuantity,user:Account=Depends(current_user)):
+        return cart_call(group_service.set_quantity,user.id,group_id,dish_id,request.quantity)
+
+    @app.post("/api/groups/{group_id}/transfer",response_model=CartView)
+    def transfer_group(group_id:str,user:Account=Depends(current_user)):
+        return cart_call(group_service.transfer,user.id,group_id)
 
     @app.post("/api/genie/chat", response_model=ChatReply)
     def genie_chat(request: ChatRequest, user: Account = Depends(current_user)):
