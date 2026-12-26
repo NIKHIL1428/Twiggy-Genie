@@ -81,7 +81,7 @@ class GenieAgent:
                     # Never interpret mixed or ambiguous messages as confirmation.
                     state.pop("pending",None)
                     if hasattr(self.planner,"plan_with_telemetry"):
-                        plan,mode,planner_status,provider_usage=self.planner.plan_with_telemetry(request.message,state.get("messages",[]),user.profile)
+                        plan,mode,planner_status,provider_usage=self.planner.plan_with_telemetry(request.message,state.get("messages",[]),user.profile,actor_id=user.id)
                     elif hasattr(self.planner,"plan_with_diagnostics"):
                         plan,mode,planner_status=self.planner.plan_with_diagnostics(request.message,state.get("messages",[]),user.profile)
                     elif hasattr(self.planner,"plan_with_history"):

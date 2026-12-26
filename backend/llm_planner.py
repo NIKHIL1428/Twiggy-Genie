@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sqlite3
 import urllib.request
 from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from .agent_models import Plan,ProviderUsage
 from .agent_planner import RulePlanner, normalized, ALLERGENS, NUMBER_WORDS
 from .hinglish import rewrite_hinglish
+from .provider_quota import ProviderQuota,QuotaLimits,QuotaBlocked
 
 def provider_http_status(exc:HTTPError)->str:
     """Classify known 403 causes without exposing any response text."""
@@ -44,7 +46,7 @@ def generic_meal_request(text:str)->bool:
 
 
 class CompatiblePlanner:
-    def __init__(self,rules:RulePlanner,base_url:str,model:str,key:str,transport=None):
+    def __init__(self,rules:RulePlanner,base_url:str,model:str,key:str,transport=None,quota=None):
         parsed=urlsplit(base_url)
         if parsed.scheme!="https" and not (parsed.scheme=="http" and parsed.hostname in ("localhost","127.0.0.1","::1")):
             raise ValueError("LLM endpoint must use HTTPS or local loopback")
@@ -53,6 +55,7 @@ class CompatiblePlanner:
         self.rules,self.url,self.model,self.key=rules,base_url.rstrip("/")+"/chat/completions",model,key
         self.is_groq=parsed.hostname=="api.groq.com"
         self.transport=transport or self._send
+        self.quota=quota
 
     def _send(self,payload):
         req=urllib.request.Request(self.url,data=json.dumps(payload).encode("utf-8"),
@@ -69,14 +72,18 @@ class CompatiblePlanner:
         plan,mode,status,_=self.plan_with_telemetry(text,history,profile)
         return plan,mode,status
 
-    def plan_with_telemetry(self,text,history,profile):
+    def plan_with_telemetry(self,text,history,profile,actor_id=None):
         usage=ProviderUsage()
         def call(payload):
+            if self.quota is not None:
+                self.quota.reserve(actor_id)
             usage.model=self.model
             usage.attempts+=1
             try:
                 response=self.transport(payload)
-            except Exception:
+            except Exception as exc:
+                if self.quota is not None and isinstance(exc,HTTPError) and exc.code==429:
+                    self.quota.rate_limited()
                 # No provider counters are available for rejected or interrupted requests.
                 usage.usage_complete=False
                 raise
@@ -163,6 +170,8 @@ class CompatiblePlanner:
                 from .agent import GenieAgent
                 proposed=GenieAgent._merge_clarification(proposed,fallback.requirements)
             return proposed,"llm","provider_ok",usage
+        except QuotaBlocked as exc:
+            return fallback,"deterministic",str(exc),usage
         except HTTPError as exc:
             # Only expose status codes, never request headers, response body or exception text.
             return fallback,"deterministic",provider_http_status(exc),usage
@@ -173,11 +182,20 @@ class CompatiblePlanner:
         except (ValueError,KeyError,TypeError,IndexError,AttributeError,ValidationError):
             return fallback,"deterministic","provider_invalid_response",usage
 
-def configured_planner(rules:RulePlanner):
+def configured_planner(rules:RulePlanner,store=None):
     url,model,key=(os.getenv("LLM_BASE_URL",""),os.getenv("LLM_MODEL",""),os.getenv("LLM_API_KEY",""))
     if url and model and key:
         try:
-            return CompatiblePlanner(rules,url,model,key)
-        except ValueError:
+            enabled=os.getenv("LLM_QUOTA_ENABLED","0")
+            if enabled not in ("0","1"):
+                raise ValueError("Invalid quota mode")
+            quota=None
+            if enabled=="1":
+                if store is None:
+                    # Never bypass enabled quota just because the caller has no store.
+                    return rules
+                quota=ProviderQuota(store,QuotaLimits.from_env())
+            return CompatiblePlanner(rules,url,model,key,quota=quota)
+        except (ValueError,sqlite3.Error):
             return rules
     return rules

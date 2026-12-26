@@ -7,19 +7,21 @@ import os
 from backend.agent_planner import RulePlanner
 from backend.llm_planner import CompatiblePlanner,configured_planner
 from backend.models import Profile
+from backend.store import Store,default_db_path
 
 def main():
     rules=RulePlanner(["Pani Puri","Masala Dosa"])
-    planner=configured_planner(rules)
+    store=Store(default_db_path()) if os.getenv("LLM_QUOTA_ENABLED")=="1" else None
+    planner=configured_planner(rules,store)
     if not isinstance(planner,CompatiblePlanner):
         print("FAIL: not_configured (check environment variables in this process)")
         return 1
     if not planner.is_groq:
         print("FAIL: wrong_provider")
         return 1
-    plan,mode,status=planner.plan_with_diagnostics(
+    plan,mode,status,_=planner.plan_with_telemetry(
         "Order something spicy under 300 within 30 minutes, no peanuts, vegetarian",
-        [],Profile(city="Bengaluru",diet="veg",allergens=["peanut"],budget=500))
+        [],Profile(city="Bengaluru",diet="veg",allergens=["peanut"],budget=500),actor_id="local-preflight")
     if mode!="llm":
         print("FAIL: "+status)
         return 1

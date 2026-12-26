@@ -42,7 +42,7 @@ def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     app.state.groups=group_service
     app.state.catalogue = catalogue_service
     facade = ToolFacade(store,catalogue_service,cart_service,checkout_service,order_service)
-    planner = configured_planner(RulePlanner([d.name for d in catalogue.dishes.values()],[r.name for r in catalogue.restaurants.values()]))
+    planner = configured_planner(RulePlanner([d.name for d in catalogue.dishes.values()],[r.name for r in catalogue.restaurants.values()]),store)
     agent = GenieAgent(facade,ConversationRepository(store),planner)
     app.state.agent = agent
 
