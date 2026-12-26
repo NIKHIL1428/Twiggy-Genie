@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/stream.js" defer></script>
   <script src="/assets/voice.js" defer></script>
+  <script src="/assets/groups.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
       <nav aria-label="Main navigation">
         <button class="nav-item selected" id="chatNav"><span class="nav-symbol">✦</span> Genie chat</button>
         <button class="nav-item" id="ordersNav"><span class="nav-symbol">◫</span> Your orders</button>
+        <button class="nav-item" id="groupNav"><span class="nav-symbol">+</span> Group orders</button>
         <button class="nav-item" id="profileNav"><span class="nav-symbol">◎</span> Food profile</button>
       </nav>
       <div class="sidebar-bottom"><div class="small-label">YOUR PERSONAL GENIE</div><p>Tell me what you're craving. I'll handle the details.</p><div class="account-block"><span class="avatar">G</span><div><strong id="accountName">Guest</strong><small id="accountCity">Not signed in</small></div><button class="icon-button" id="logoutBtn" aria-label="Sign out" title="Sign out">↗</button></div></div>
@@ -46,7 +48,7 @@
         <div id="confirmation" class="confirmation hidden" role="status"><div><strong id="confirmationTitle">Ready to order?</strong><p id="confirmationText">Review the cart and confirm before placing.</p></div><div class="confirm-actions"><button class="outline-button" id="declineBtn">Not yet</button><button class="primary-button" id="confirmBtn">Confirm order</button></div></div>
         <form id="chatForm" class="composer"><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Ask Genie to find your next meal..." aria-label="Message Genie" required></textarea><button type="button" id="micBtn" class="voice-button" aria-pressed="false" aria-label="Start voice input" title="Start voice input">Mic</button><button type="submit" id="sendBtn" class="send-button" aria-label="Send message">↑</button></form>
         <div id="voiceStatus" class="voice-status hidden" role="status"></div>
-        <div class="composer-footer"><span>Genie checks your food preferences and asks before ordering.</span><button id="mobileOrders" class="link-button mobile-only">Orders</button></div>
+        <div class="composer-footer"><span>Genie checks your food preferences and asks before ordering.</span><div class="mobile-links"><button id="mobileOrders" class="link-button mobile-only">Orders</button><button id="mobileGroups" class="link-button mobile-only">Groups</button></div></div>
       </div>
     </main>
     <aside class="cart-panel" id="cartPanel" aria-label="Your cart">
@@ -99,6 +101,19 @@
   <dialog id="ordersDialog" class="dialog orders-dialog">
     <header class="dialog-header"><div><div class="eyebrow">ORDER HISTORY</div><h2>Your orders</h2></div><button class="icon-button" id="closeOrders" aria-label="Close orders">×</button></header>
     <div id="orderList" class="order-list" aria-live="polite"></div>
+  </dialog>
+  <dialog id="groupDialog" class="dialog group-dialog">
+    <header class="dialog-header"><div><h2>Group orders</h2><p>Choose one restaurant and invite friends to add their food.</p></div><button class="icon-button" id="groupClose" aria-label="Close group orders">x</button></header>
+    <form id="groupCreateForm" class="group-create">
+      <label>Choose restaurant<select id="groupRestaurant" required></select></label>
+      <button id="groupCreate" class="primary-button" type="submit">Create group</button>
+    </form>
+    <form id="groupJoinForm" class="group-create">
+      <label>Invite link or code<input id="groupCode" maxlength="300" required autocomplete="off" placeholder="Paste invite"></label>
+      <button class="outline-button" type="submit">Join</button>
+    </form>
+    <div id="groupError" class="group-error" role="status"></div>
+    <div id="groupList" class="group-list"></div><div id="groupView"></div>
   </dialog>
 </body>
 </html>

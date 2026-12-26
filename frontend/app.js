@@ -43,7 +43,7 @@ function setConversation(id) {
   else sessionStorage.removeItem("twiggy-conversation");
 }
 function resetSession() {
-  stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);
+  stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);groupUI.reset();
   state.token = null; state.account = null; state.cart = null; sessionStorage.removeItem("twiggy-token");
   setConversation(null); setStage(null); $("messages").replaceChildren(); show("welcome", true);
   $("accountName").textContent = "Guest"; $("accountCity").textContent = "Not signed in";
@@ -121,7 +121,7 @@ $("authForm").onsubmit = async e => {
     const data = mode==="demo" ? profileValues("auth") : mode==="signup" ? {...credentials, profile:profileValues("auth")} : credentials;
     const result = await api(mode==="demo" ? "/api/eval/token" : "/api/auth/"+mode,"POST",data,false);
     state.token = result.token; sessionStorage.setItem("twiggy-token",result.token);
-    setConversation(null); await loadAccount(); $("password").value = ""; $("authDialog").close();
+    setConversation(null); await loadAccount(); $("password").value = ""; $("authDialog").close();groupUI.maybeInvite();
   } catch (error) { $("authError").textContent=error.message; show("authError",true); }
   finally { $("authSubmit").disabled=false; }
 };
@@ -406,8 +406,9 @@ setInterval(async ()=>{
   if(!state.token||state.busy)return;
   if($("ordersDialog").open) await loadOrders();
 },5000);
+const groupUI=GenieGroups.createGroupUI({api,renderCart,toast,hasSession:()=>!!state.token,onTransferred:()=>setStage(null)});
 (async ()=>{
   authMode("login");controls();
-  if(state.token){try{await loadAccount();}catch(e){resetSession();toast(e.message);}}
+  if(state.token){try{await loadAccount();groupUI.maybeInvite();}catch(e){resetSession();toast(e.message);}}
   else resetSession();
 })();
