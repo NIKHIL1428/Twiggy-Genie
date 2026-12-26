@@ -16,7 +16,8 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [ ] Verify voice input, manual read aloud and live tracking card on a real browser/device.
 - [x] Owner-run real HTTP group smoke test passed on 2026-12-27: membership, shared contributions, host-only transfer and consent boundary.
 - [ ] Verify group collaboration in two browser sessions.
-- [ ] Configure private LLM credentials and verify live provider with scripts/llm_smoke.py.
+- [x] Owner configured private Groq credentials and passed live LLM smoke test on 2026-12-27: valid plan, eligible preview, no order without consent.
+- [ ] Run the full live Groq evaluation against the updated server and document actual metrics.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.
 
