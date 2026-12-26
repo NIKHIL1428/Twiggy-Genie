@@ -73,3 +73,9 @@ The optional provider produces a validated Plan, not executable commands. Explic
 Preference memory is derived on demand from the owner's recent completed orders, not a new personal-data table. Frequency and recency rank dishes, with current city, availability, diet, allergens and budget checked before suggesting; the cart service rechecks constraints on addition. A new usual-order request creates a preview and still requires the normal confirmation challenge. This avoids maintaining stale dietary assumptions or sending order history to a model.
 
 The deterministic evaluator operates in-process against the same authenticated facade, not a mocked commerce service. It isolates state in a temporary database, checks actual cart/order snapshots, uses explicit affirmative turns, and reports failures without treating refusal of impossible positive tasks as a success. See README and evals/latest.json for the measured run.
+
+## Order status event feed
+
+The authenticated order SSE endpoint verifies ownership before opening a response and revalidates the bearer during each bounded observation loop. It emits only order ID, status and transition time, plus terminal, timeout and heartbeat events. Browser cards consume read-only updates, stop on navigation/logout and can reconnect without resubmitting a mutation; history restores the last owned order snapshot. The simulator is still the single source of truth. A two-second interval and bounded observation window suit the short demo; production scale would require an event bus or asynchronous notification service rather than sleeping in per-stream workers.
+
+Roman-Hindi aliases normalize a limited vocabulary before deterministic intent extraction. They preserve explicit diet, budget, allergy and time constraints, including unknown explicit allergens which fail closed. Consent matching remains exact on original text; model and normalization cannot generate consent.

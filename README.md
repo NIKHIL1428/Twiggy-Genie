@@ -7,7 +7,7 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
 - **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote deployment remain unverified.
-- **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; live LLM validation remains pending. Preference memory from delivered orders is implemented.
+- **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; live LLM validation remains pending. Preference memory from delivered orders, chat order tracking and common Roman-Hindi ordering phrases are implemented.
 - **M5–M6:** backend guardrails implemented; full end-to-end intent evaluation and external-client verification remain pending.
 
 ## Run locally
@@ -134,7 +134,7 @@ python -m scripts.evaluate --output evals/latest.json
 | Task success | 35/40 (87.5%) |
 | Cases with observed constraint violations | 0 |
 | Average traced tool calls per case | 3.48 |
-| Average local latency per case | 15.38 ms |
+| Average local latency per case | 15.58 ms |
 | External LLM cost | USD 0 (no provider calls) |
 
 See [baseline](evals/baseline.json) and [latest per-case results](evals/latest.json). Fresh synthetic accounts are used in a temporary SQLite database; each case exercises the authenticated agent, actual tool facade and persisted checkout. When a preview exists, the harness supplies explicit yes, a second yes for high-value orders if required, and tests confirmation replay. Latency covers all turns and checks, not account creation or HTTP/network time. Successful tasks require the expected cart/confirmation or an expected safe refusal/clarification; an empty cart does not count as a successful positive request. Trace counts exclude untraced internal snapshot reads. Zero observed violations is not a proof of universal safety.
@@ -144,6 +144,22 @@ Five positive tasks remain failed: case 5 requests a high-value challenge despit
 ### Preference memory
 
 After a simulated order is DELIVERED, ask `my usual` to see a suggestion from completed orders, or `order my usual` to preview one portion. Genie ranks dishes by frequency and recency across up to 100 recent orders. Current profile, availability and budget are checked again; cancelled or incomplete orders are excluded. The feature does not send order history to an LLM or automatically place an order.
+
+### Live chat tracking (G3)
+
+After confirmation, Genie attaches an order status card to the chat. GET /api/orders/{order_id}/stream uses the bearer header and sends status changes every two seconds (plus heartbeat frames), stops on DELIVERED or CANCELLED, and checks authorization throughout the bounded stream. Refreshing the conversation restores the last owned order. A broken connection can be reconnected without repeating checkout. This is an accelerated simulator, not a live delivery service.
+
+With the unified ASGI server running, verify the real HTTP stream with:
+
+```powershell
+python scripts/order_stream_smoke.py
+```
+
+This uses fresh demo users and a simulated order, checks bearer protection and cross-user isolation, then cancels it and verifies the terminal SSE event. The socket-free stream tests passed; this live smoke test and updated browser card still need owner verification.
+
+### Hinglish examples
+
+Roman-Hindi aliases support common ordering, dietary restrictions, budgets, delivery times, quantity changes, tracking and cancellation. Example: `300 ke andar kuch teekha mangao, 30 minute mein, moongfali nahi, main veg hoon`. Explicit approval remains required; `haan kar do` is an accepted exact approval, but mixed messages cannot authorize checkout. Unsupported expressions may require clarification; this is not full multilingual translation or Hindi-language response generation.
 
 ## Tests
 
