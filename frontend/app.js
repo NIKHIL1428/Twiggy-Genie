@@ -211,7 +211,10 @@ async function sendMessage(text) {
       if (event==="done") {
         done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);
         renderCart(data.cart); setStage(data.confirmation_stage);
-        $("modeBadge").textContent=data.mode==="llm"?"AI planner":"Rule-based Genie";
+        if(data.planner_status!=="not_needed"){
+          $("modeBadge").textContent=data.mode==="llm"?"AI planner":data.planner_status==="not_configured"?"Rule-based Genie":"Rule fallback";
+          $("modeBadge").title=data.planner_status==="provider_ok"?"Valid model plan":"Planner: "+(data.planner_status||"deterministic");
+        }
         addReadAloud(bubble,data.text);
         if(data.order) attachTracking(data.order,bubble.content);
       }
