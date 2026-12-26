@@ -2,6 +2,7 @@
 from typing import Annotated
 from pydantic import Field
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from .cart import CartError, CartView, Requirements, SwapItem
 from .mcp_tools import ToolFacade, ToolAddInput, RestaurantSearchResult, OrderListResult
 from .models import City, Diet
@@ -23,13 +24,18 @@ def build_mcp_server(facade: ToolFacade) -> MCPServer:
     ))
 
     def call(ctx: Context, operation, *args):
-        # SDK v2 exposes request-specific transport headers on ServerRequestContext.
-        headers=ctx.request_context.headers or {}
+        # SDK 2.4 stores the raw Starlette Request on request_context.request.
+        # Newer v2 releases may expose headers directly; fail closed when absent.
+        context=ctx.request_context
+        headers=getattr(context,"headers",None)
+        if headers is None:
+            headers=getattr(getattr(context,"request",None),"headers",None)
+        headers=headers or {}
         try:
             user=facade.authenticate(headers.get("authorization"))
             return operation(user,*args)
         except CartError as exc:
-            raise ValueError(f"{exc.code}: {exc.message}") from None
+            raise ToolError(f"{exc.code}: {exc.message}") from None
 
     @server.tool()
     def search_restaurants(ctx: Context,city: City|None=None,cuisine: str|None=None,query: str|None=None,
