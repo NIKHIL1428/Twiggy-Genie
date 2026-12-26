@@ -102,3 +102,21 @@ class LLMPlannerTests(unittest.TestCase):
         self.assertEqual(provider_http_status(blocked),"provider_http_403_model_permission")
         unknown=HTTPError("https://api.groq.com",403,"forbidden",None,BytesIO(b"unclassified private detail"))
         self.assertEqual(provider_http_status(unknown),"provider_http_403")
+
+    def test_telemetry_counts_tokens_even_for_invalid_plan(self):
+        p=self.planner({"action":"invalid"})
+        p.transport=lambda _:{"choices":[{"message":{"content":'{"action":"invalid"}'}}],"usage":{"prompt_tokens":900,"completion_tokens":64}}
+        _,mode,status,usage=p.plan_with_telemetry("order something spicy",[],self.profile)
+        self.assertEqual(mode,"deterministic")
+        self.assertEqual(status,"provider_invalid_response")
+        self.assertEqual((usage.attempts,usage.responses,usage.input_tokens,usage.output_tokens),(1,1,900,64))
+        self.assertTrue(usage.usage_complete)
+        _,_,_,next_usage=p.plan_with_telemetry("make it two",[],self.profile)
+        self.assertEqual(next_usage.attempts,0)
+        self.assertTrue(next_usage.usage_complete)
+    def test_telemetry_missing_usage_is_not_complete(self):
+        p=self.planner({"action":"order","min_spice":3})
+        _,mode,_,usage=p.plan_with_telemetry("order spicy food",[],self.profile)
+        self.assertEqual(mode,"llm")
+        self.assertFalse(usage.usage_complete)
+        self.assertEqual(usage.responses,1)

@@ -1,7 +1,7 @@
 """Genie orchestration: tools use the shared MCP facade; consent never comes from a model."""
 import threading
 import time
-from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace
+from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage
 from .agent_planner import RulePlanner,affirmation,rejection
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
@@ -29,6 +29,7 @@ class GenieAgent:
             order=None
             mode="deterministic"
             planner_status="not_needed" if affirmation(request.message) or rejection(request.message) else "not_configured"
+            provider_usage=ProviderUsage()
             def tool(name,*args):
                 started=time.perf_counter()
                 if on_event:
@@ -79,7 +80,9 @@ class GenieAgent:
                 else:
                     # Never interpret mixed or ambiguous messages as confirmation.
                     state.pop("pending",None)
-                    if hasattr(self.planner,"plan_with_diagnostics"):
+                    if hasattr(self.planner,"plan_with_telemetry"):
+                        plan,mode,planner_status,provider_usage=self.planner.plan_with_telemetry(request.message,state.get("messages",[]),user.profile)
+                    elif hasattr(self.planner,"plan_with_diagnostics"):
                         plan,mode,planner_status=self.planner.plan_with_diagnostics(request.message,state.get("messages",[]),user.profile)
                     elif hasattr(self.planner,"plan_with_history"):
                         plan,mode=self.planner.plan_with_history(request.message,state.get("messages",[]),user.profile)
@@ -107,7 +110,7 @@ class GenieAgent:
             self.repo.save(user.id,convo,state)
             pending=state.get("pending")
             return ChatReply(conversation_id=convo.id,text=text,cart=cart,order=order,trace=trace,
-                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode,planner_status=planner_status)
+                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode,planner_status=planner_status,provider_usage=provider_usage)
 
     def history(self,user:Account,conversation_id:str) -> ChatHistory:
         with self._locks[hash(user.id)%len(self._locks)]:

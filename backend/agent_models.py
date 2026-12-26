@@ -27,6 +27,15 @@ class ToolTrace(BaseModel):
     summary: str
     latency_ms: int
 
+class ProviderUsage(BaseModel):
+    """Per-turn provider usage; missing counters are never presented as zero-cost success."""
+    model: str|None=None
+    attempts: int=0
+    responses: int=0
+    input_tokens: int=0
+    output_tokens: int=0
+    usage_complete: bool=True
+
 class ChatReply(BaseModel):
     conversation_id: str
     text: str
@@ -37,6 +46,7 @@ class ChatReply(BaseModel):
     trace: list[ToolTrace]=Field(default_factory=list)
     mode: Literal["deterministic","llm"]="deterministic"
     planner_status: str="not_configured"
+    provider_usage: ProviderUsage=Field(default_factory=ProviderUsage)
 
 
 class ChatMessage(BaseModel):
