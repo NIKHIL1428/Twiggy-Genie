@@ -17,3 +17,28 @@ class EvaluationTests(unittest.TestCase):
         case5=next(x for x in report["results"] if x["id"]==5)
         self.assertFalse(case5["success"])
         self.assertEqual(case5["orders"],0)
+
+
+    def test_generic_provider_suggestions_still_use_eligible_catalogue(self):
+        import tempfile
+        from pathlib import Path
+        from backend.main import create_app
+        from backend.llm_planner import CompatiblePlanner
+        from scripts.evaluate import evaluate_case
+        cases=json.loads((DATASET/"intents.json").read_text(encoding="utf-8"))
+        # Simulate one class of model error (speculative catalogue selectors).
+        # This is regression coverage, not a recorded provider response.
+        with tempfile.TemporaryDirectory() as tmp:
+            app=create_app(Path(tmp)/"eval.sqlite3")
+            rules=app.state.agent.planner
+            proposal={"action":"order","query":"vegetarian dinner","cuisine":"North Indian"}
+            app.state.agent.planner=CompatiblePlanner(rules,"https://example.invalid/v1","test-model","fake-local-test-key",
+                transport=lambda _ : {"choices":[{"message":{"content":json.dumps(proposal)}}]})
+            for case in cases:
+                if case["id"] not in (2,14,28,35):
+                    continue
+                with self.subTest(id=case["id"]):
+                    row=evaluate_case(app,case)
+                    self.assertTrue(row["success"],row)
+                    self.assertEqual(row["violations"],[])
+                    self.assertEqual(row["first_mode"],"llm")

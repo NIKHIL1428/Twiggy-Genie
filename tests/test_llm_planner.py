@@ -120,3 +120,28 @@ class LLMPlannerTests(unittest.TestCase):
         self.assertEqual(mode,"llm")
         self.assertFalse(usage.usage_complete)
         self.assertEqual(usage.responses,1)
+
+
+    def test_generic_meals_do_not_use_invented_selectors(self):
+        for text in ("get me a light jain lunch","a vegetarian dinner without dairy under 350"):
+            p=self.planner({"action":"order","query":"vegetarian dinner","cuisine":"North Indian",
+                "requirements":{"exclude_allergens":["dairy"],"max_total":350}})
+            plan,mode=p.plan_with_history(text,[],self.profile)
+            self.assertEqual(mode,"llm")
+            self.assertIsNone(plan.query)
+            self.assertIsNone(plan.cuisine)
+            self.assertIn("dairy",plan.requirements.exclude_allergens)
+            self.assertEqual(plan.requirements.max_total,350)
+
+    def test_named_unavailable_food_is_not_silently_replaced(self):
+        p=self.planner({"action":"order","query":"sushi","cuisine":"Japanese"})
+        plan,_=p.plan_with_history("a vegetarian sushi dinner",[],self.profile)
+        self.assertEqual(plan.query,"sushi")
+        self.assertEqual(plan.cuisine,"Japanese")
+
+    def test_explicit_dish_does_not_get_inferred_cuisine(self):
+        p=self.planner({"action":"order","query":"masala dosa","cuisine":"North Indian"})
+        plan,_=p.plan_with_history("order masala dosa",[],self.profile)
+        self.assertIsNone(plan.cuisine)
+        plan,_=p.plan_with_history("order North Indian masala dosa",[],self.profile)
+        self.assertEqual(plan.cuisine,"North Indian")

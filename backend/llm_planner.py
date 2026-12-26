@@ -7,7 +7,8 @@ from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
 from pydantic import ValidationError
 from .agent_models import Plan,ProviderUsage
-from .agent_planner import RulePlanner
+from .agent_planner import RulePlanner, normalized, ALLERGENS, NUMBER_WORDS
+from .hinglish import rewrite_hinglish
 
 def provider_http_status(exc:HTTPError)->str:
     """Classify known 403 causes without exposing any response text."""
@@ -23,6 +24,24 @@ def provider_http_status(exc:HTTPError)->str:
     if "model" in body and any(word in body for word in ("permission","not allowed","restricted","blocked","model_access_denied")):
         return status+"_model_permission"
     return status
+
+# A generic meal request has no explicit dish or cuisine. Generic modifiers
+# describe the request, not catalogue names. Do not apply speculative model
+# selectors in these cases; safety restrictions are merged separately.
+_GENERIC_MEAL_WORDS=frozenset((
+    "a an the some something anything food meal lunch dinner breakfast snack "
+    "light healthy nice tasty filling quick good spicy mild less not "
+    "jain veg vegetarian non nonveg eggetarian "
+    "order add get me i want would like please for my us "
+    "with without no avoid allergic to allergy allergies and "
+    "under below within up budget of max maximum in rs inr rupees "
+    "minute minutes min mins"
+).split()) | frozenset(ALLERGENS) | frozenset(NUMBER_WORDS)
+
+def generic_meal_request(text:str)->bool:
+    words=re.findall(r"[a-z]+",rewrite_hinglish(normalized(text)))
+    return bool(words) and all(w in _GENERIC_MEAL_WORDS for w in words)
+
 
 class CompatiblePlanner:
     def __init__(self,rules:RulePlanner,base_url:str,model:str,key:str,transport=None):
@@ -124,6 +143,16 @@ class CompatiblePlanner:
                 for field in ("query","cuisine","min_spice","max_spice"):
                     if getattr(fallback,field) is not None:
                         changes[field]=getattr(fallback,field)
+                if fallback.query is None and fallback.cuisine is None and generic_meal_request(text):
+                    # The model may invent a dish or treat "dinner"/"jain"
+                    # as a literal search query, eliminating eligible food.
+                    # Never relax diet, allergies, cost, ETA or explicit spice.
+                    changes.update(query=None,cuisine=None)
+                elif fallback.query is not None and fallback.cuisine is None:
+                    # A named dish should not be restricted to an inferred
+                    # cuisine unless the user actually requested that cuisine.
+                    if proposed.cuisine and proposed.cuisine.casefold() not in normalized(text):
+                        changes["cuisine"]=None
                 proposed=proposed.model_copy(update=changes)
             elif proposed.action=="order":
                 # A vague statement must not become an unsolicited cart mutation.
