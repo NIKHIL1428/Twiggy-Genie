@@ -9,7 +9,7 @@ All authorization, cart mutation, diet/allergen/budget validation, order confirm
 ## Milestones
 
 1. Auth and profiles (M1 foundation): FastAPI, SQLite, scrypt password hashing, random revocable bearer credentials and eval token endpoint. Current location falls back to city center if coordinates are absent; precise ETA must use a supplied location.
-2. Commerce (M2, in progress): validated in-memory catalogue preserves all 120 restaurant and 3,000 dish IDs. Typed search and menus use shared safety checks, price limits, the profile city and estimated distance-based ETA. Next: persist user-scoped carts and orders, implement simulation and cancellation.
+2. Commerce (M2, in progress): validated in-memory catalogue preserves all 120 restaurant and 3,000 dish IDs. Typed search and menus use shared safety checks, price limits, the profile city and estimated distance-based ETA. User-scoped carts persist quantity, monotonically increasing revision and request limits in SQLite. BEGIN IMMEDIATE makes current-profile validation, mutation and persistence atomic. The next milestone implements order placement, confirmation binding, simulation and cancellation.
 3. Guardrails (M5): enforce diet, allergens, restaurant availability and budget at every mutation and placement; replace stale confirmations after cart/profile edits; unlock orders exceeding INR 2,000 only with additional explicit confirmation.
 4. MCP (M3): official SDK, Streamable HTTP at /mcp, eight required typed tools, per-user bearer authentication and real-client test.
 5. Genie (M4, G1-G3): streaming multi-turn agent, clarifying questions, visible tool trace, live cart and order tracking. Reuse MCP tools rather than reimplementing business rules.
@@ -21,4 +21,4 @@ All authorization, cart mutation, diet/allergen/budget validation, order confirm
 
 FastAPI with Pydantic supports typed contracts and the future Python MCP server. SQLite is chosen for zero-setup development and single-instance deployment; move to PostgreSQL if concurrent multi-instance hosting requires it. No external LLM credential is needed for milestone one. The evaluation-token endpoint is intentionally anonymous to match the judging contract; production deployment should isolate evaluation accounts and apply rate limits.
 
-Current scope excludes persistent carts and orders, checkout guardrails, MCP, the LLM agent and production deployment. They will be implemented and tested in later milestones rather than represented as complete.
+Current scope excludes orders, final checkout guardrails, MCP, the LLM agent and production deployment. They will be implemented and tested in later milestones rather than represented as complete.
