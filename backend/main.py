@@ -3,6 +3,10 @@ from pathlib import Path
 import sqlite3
 from fastapi import Depends, FastAPI, Header, HTTPException
 from .catalogue import Catalogue
+from .checkout import CheckoutService
+from .order_repository import OrderRepository
+from .order_service import OrderService
+from .order_models import OrderPreview, OrderReceipt, PlaceOrderRequest, PlacementResult
 from .cart import AddItem, CartError, CartService, CartView, SetQuantity, SwapItem
 from .cart_repository import CartRepository
 from .search import CatalogueService, SearchFilters, RestaurantResult, MenuResult
@@ -16,6 +20,11 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     catalogue = Catalogue.load()
     catalogue_service = CatalogueService(catalogue)
     cart_service = CartService(CartRepository(store), catalogue)
+    order_repository = OrderRepository(store)
+    checkout_service = CheckoutService(cart_service, order_repository)
+    order_service = OrderService(order_repository)
+    app.state.checkout = checkout_service
+    app.state.orders = order_service
     app.state.cart = cart_service
     app.state.catalogue = catalogue_service
 
@@ -109,6 +118,26 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.delete("/api/cart", response_model=CartView)
     def clear_cart(user: Account = Depends(current_user)):
         return cart_service.clear(user.id)
+
+    @app.post("/api/orders/preview", response_model=OrderPreview)
+    def preview_order(user: Account = Depends(current_user)):
+        return cart_call(checkout_service.preview, user.id)
+
+    @app.post("/api/orders/place", response_model=PlacementResult)
+    def place_order(request: PlaceOrderRequest, user: Account = Depends(current_user)):
+        return cart_call(checkout_service.place, user.id, request.confirmation_id)
+
+    @app.get("/api/orders", response_model=list[OrderReceipt])
+    def list_orders(limit: int = 20, user: Account = Depends(current_user)):
+        return cart_call(order_service.list, user.id, limit)
+
+    @app.get("/api/orders/{order_id}", response_model=OrderReceipt)
+    def track_order(order_id: str, user: Account = Depends(current_user)):
+        return cart_call(order_service.track, user.id, order_id)
+
+    @app.post("/api/orders/{order_id}/cancel", response_model=OrderReceipt)
+    def cancel_order(order_id: str, user: Account = Depends(current_user)):
+        return cart_call(order_service.cancel, user.id, order_id)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
