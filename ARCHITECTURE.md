@@ -12,7 +12,7 @@ All authorization, cart mutation, diet/allergen/budget validation, order confirm
 2. Commerce (M2, core implemented): validated in-memory catalogue preserves all 120 restaurant and 3,000 dish IDs. Typed search and menus use shared safety checks, price limits, the profile city and estimated distance-based ETA. User-scoped carts persist quantity, monotonically increasing revision and request limits in SQLite. BEGIN IMMEDIATE makes current-profile validation, mutation and persistence atomic. Persistent orders retain an immutable priced cart/address snapshot. Confirmation IDs expire in five minutes, are hashed, single-use and tied to owner, cart revision and fingerprint of current cart/profile. Placement and cart clearing are one transaction. High values require a second new ID before order creation. The order simulator derives status from elapsed time, persists progress on access, and never regresses or revives cancelled orders.
 3. Guardrails (M5, backend implemented): deterministic diet, allergen, availability, budget and ETA guards; stale confirmation rejection, atomic token consumption and extra challenge above INR 2,000. End-to-end client consent and hidden-test validation remain upcoming.
 4. MCP (M3, implemented and local HTTP smoke test verified): official Python SDK v2 adapter at /mcp, eight required typed tools and five optional tools. Transport-independent facade reuses the same services. Host/Origin allowlists, per-request bearer validation and stateless requests prevent identity or cart mixing. SDK 2.4.1 registration, request-bound tool execution and owner-run local Streamable HTTP smoke test verified; external Inspector/Claude/Cursor test remains pending.
-5. Genie (M4, G1-G3): streaming multi-turn agent, clarifying questions, visible tool trace, live cart and order tracking. Reuse MCP tools rather than reimplementing business rules.
+5. Genie (M4, backend in progress): durable conversations, typed intent planning (deterministic or optional OpenAI-compatible provider), shared MCP tool facade, explicit state-machine confirmation, cart edits, clarifications and tool trace. Next: web UI, streaming events, live provider test and preference memory.
 6. Evals (M6): at least 25 prescribed intents end to end; publish actual success, violations, average tool calls, latency and cost.
 7. Engineering: deployment, documentation and end-to-end checks; make the competition repository public when the owner approves.
 8. Bonus: Hinglish, voice and group ordering after mandatory features are verified.
@@ -21,7 +21,7 @@ All authorization, cart mutation, diet/allergen/budget validation, order confirm
 
 FastAPI with Pydantic supports typed contracts and the future Python MCP server. SQLite is chosen for zero-setup development and single-instance deployment; move to PostgreSQL if concurrent multi-instance hosting requires it. No external LLM credential is needed for milestone one. The evaluation-token endpoint is intentionally anonymous to match the judging contract; production deployment should isolate evaluation accounts and apply rate limits.
 
-Current scope excludes verified MCP deployment, the LLM agent and production deployment. They will be implemented and tested in later milestones rather than represented as complete.
+Current scope excludes verified remote MCP deployment, the Genie web UI and streaming, live provider validation and production deployment. They will be implemented and tested in later milestones rather than represented as complete.
 
 
 ## System diagram
@@ -29,7 +29,8 @@ Current scope excludes verified MCP deployment, the LLM agent and production dep
 ```mermaid
 flowchart LR
   External[External MCP client] --> MCP[/mcp via Streamable HTTP/]
-  Genie[Genie web agent - upcoming] --> MCP
+  Genie[Genie web UI - upcoming] --> Agent[Genie conversation engine]
+  Agent --> Tools
   User[Web user] --> REST[Commerce REST API]
   MCP --> Gate[Bearer and origin checks]
   Gate --> Tools[Typed tool facade]
@@ -48,6 +49,7 @@ erDiagram
   CARTS ||--o{ CART_ITEMS : contains
   USERS ||--o{ CONFIRMATIONS : requests
   USERS ||--o{ ORDERS : owns
+  USERS ||--o{ CONVERSATIONS : owns
   CONFIRMATIONS ||--o| ORDERS : authorizes
 ```
 
@@ -56,3 +58,10 @@ Catalogue identifiers are preserved from the immutable dataset; order snapshots 
 ## MCP trade-offs
 
 The official Python SDK v2 Streamable HTTP transport is configured for stateless JSON responses. Persistent commerce state is in SQLite, not transport sessions. The REST and MCP adapters share the same services, while tool calls authenticate from request-specific headers. This supports explicit evaluation bearer tokens without inventing an OAuth flow; a public production integration may require a full OAuth authorization server. MCP deployment must configure trusted Host and Origin allowlists. The owner ran the provided HTTP smoke test successfully on 2026-12-27. External Inspector/Claude/Cursor verification on the final deployment remains a submission gate.
+
+
+## Genie consent boundary
+
+The agent uses the exact same ToolFacade operations as the MCP SDK adapter (in-process, rather than making redundant loopback HTTP calls). Its planner cannot call place_order: the conversation engine alone consumes confirmation IDs after a new, exact affirmative user message tied to a pending preview. High-value checkout requires a separate second affirmative turn. Cart mutations invalidate old previews. Conversation records contain only user-scoped state and bounded history; pending IDs remain server-side and SQLite is excluded from Git. A per-user striped process lock serializes chat turns, and database revisions detect concurrent conversation writes. Multi-process hosting would require distributed conversation coordination; the initial deployment should use one worker.
+
+The optional provider produces a validated Plan, not executable commands. Explicit parsed restrictions are preserved and backend safety checks cannot be relaxed by a model. Unsupported or failed provider responses fall back to local rules. The deterministic mode is independently testable; live provider behavior and latency/cost remain unmeasured. Streaming and frontend integration are future milestones.

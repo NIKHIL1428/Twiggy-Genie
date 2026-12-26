@@ -7,7 +7,8 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
 - **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote deployment remain unverified.
-- **M4–M6:** Genie agent and end-to-end intent evaluations are upcoming; backend guardrails implemented, with real-client verification still pending.
+- **M4 (agent backend in progress):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Web UI, streamed responses and live LLM validation are pending.
+- **M5–M6:** backend guardrails implemented; full end-to-end intent evaluation and external-client verification remain pending.
 
 ## Run locally
 
@@ -103,6 +104,14 @@ Confirmation IDs are single-use, expire after five minutes, are stored as SHA-25
 
 The lifecycle is simulated in accelerated demo time: PLACED (0s), ACCEPTED (5s), PREPARING (15s), OUT_FOR_DELIVERY (45s), DELIVERED (75s). Tracking/listing/cancellation refresh state deterministically from persisted placement time. This demo timeline is not the estimated real-world ETA. Cancellation is allowed before OUT_FOR_DELIVERY and is terminal.
 
+## Genie chat API
+
+POST /api/genie/chat accepts {"message":"order something spicy under 300 that arrives in 30 minutes"} with the same bearer token. Pass the returned conversation_id on each follow-up, e.g. {"message":"make it two","conversation_id":"<returned id>"} or {"message":"yes","conversation_id":"<returned id>"}.
+
+The response includes conversation_id, text, cart, confirmation_required, confirmation_stage, optional order, trace and mode. The agent keeps conversation state per user. Exact affirmative messages such as yes or haan are required for an active preview; mixed/ambiguous messages cannot place orders. Orders over INR 2,000 require two separate affirmative turns. No confirmation IDs are exposed in the chat response or model prompt. Type checkout to refresh the current cart preview.
+
+Without provider configuration, Genie uses deterministic parsing and guarded tool orchestration. To enable the optional LLM planner, set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY privately before restarting the server. For example, Groq uses an OpenAI-compatible base URL of https://api.groq.com/openai/v1; choose a supported model and supply your own key. The agent sends the current message, limited recent conversation and relevant diet/allergen/city/budget constraints to the configured provider. It does not send bearer tokens, confirmation IDs or the saved address. Never commit a real API key. A failed or invalid LLM response falls back to the local planner. The LLM proposes a typed intent; only deterministic code can execute checkout confirmation. Live provider validation remains pending.
+
 ## Tests
 
 ```powershell
@@ -116,7 +125,7 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 ## AI usage log
 
 - ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
-- Auth, catalogue, cart, checkout, and transport-independent MCP tool logic were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remote deployment tests remain pending; no fabricated test scores or deployment links are included.
+- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remote deployment tests remain pending; no fabricated test scores or deployment links are included.
 - The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
 
 See SUBMISSION_CHECKLIST.md for final readiness gates.
