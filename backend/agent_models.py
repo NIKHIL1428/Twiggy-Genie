@@ -1,0 +1,38 @@
+"""Validated request/response and intent types for Genie."""
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+from .cart import CartView, Requirements
+from .order_models import OrderReceipt
+
+class ChatRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+    message: str=Field(min_length=1,max_length=2000)
+    conversation_id: str|None=Field(default=None,max_length=64)
+
+class Plan(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    action: Literal["order","search","quantity","swap","view","preview","clear","track","cancel","clarify"]
+    query: str|None=Field(default=None,max_length=160)
+    cuisine: str|None=Field(default=None,max_length=80)
+    quantity: int=Field(default=1,strict=True,ge=1,le=100)
+    min_spice: int|None=Field(default=None,ge=0,le=5)
+    max_spice: int|None=Field(default=None,ge=0,le=5)
+    requirements: Requirements=Field(default_factory=Requirements)
+    order_id: str|None=Field(default=None,max_length=64)
+    question: str|None=Field(default=None,max_length=240)
+
+class ToolTrace(BaseModel):
+    name: str
+    status: Literal["success","error"]
+    summary: str
+    latency_ms: int
+
+class ChatReply(BaseModel):
+    conversation_id: str
+    text: str
+    cart: CartView
+    confirmation_required: bool=False
+    confirmation_stage: int|None=None
+    order: OrderReceipt|None=None
+    trace: list[ToolTrace]=Field(default_factory=list)
+    mode: Literal["deterministic","llm"]="deterministic"
