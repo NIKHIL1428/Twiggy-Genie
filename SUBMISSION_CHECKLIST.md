@@ -8,7 +8,8 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [ ] README.md includes setup, .env.example, tested logins, feature status and an accurate AI usage log.
 - [ ] ARCHITECTURE.md includes system diagram, data model and trade-offs.
 - [ ] Required endpoints and tool names kept exactly: POST /api/eval/token, /mcp; search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.
-- [ ] Real MCP client handshake, tool schema listing and all required calls verified with a bearer token.
+- [x] Owner-run local Streamable HTTP smoke test: bearer protection, exact required names, typed schemas and all eight calls passed on 2026-12-27.
+- [ ] Verify a real external MCP client (Inspector, Claude Desktop or Cursor) on the final deployment.
 - [ ] At least 25 sample intents evaluated end to end; publish actual success, violations, calls, latency and cost.
 - [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
 - [ ] Verify all documented features and final environment configuration on the live deployment.

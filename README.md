@@ -6,7 +6,7 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
-- **M3 (implementation, verification pending):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed and registered tool schemas and direct tool execution verified. Real-client handshake and remote deployment remain unverified.
+- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote deployment remain unverified.
 - **M4–M6:** Genie agent and end-to-end intent evaluations are upcoming; backend guardrails implemented, with real-client verification still pending.
 
 ## Run locally
@@ -51,7 +51,11 @@ Optional: set_cart_quantity, remove_from_cart, swap_cart_item, clear_cart, list_
 3. Select Streamable HTTP, enter http://127.0.0.1:8000/mcp, and configure the Authorization bearer header. Connect and list the tools.
 4. Try search_restaurants, get_menu (R001 with a Bengaluru profile), add_to_cart, view_cart, preview_order, place_order after explicit user approval, track_order and cancel_order. Use a fresh test profile for the full flow.
 
-For a repeatable HTTP contract check against the running simulator, run `python scripts/mcp_smoke.py --base http://127.0.0.1:8000`. This verifies exact names, schemas, bearer auth and the eight tool calls. It is an automated test order, not a real food order. This wire-level test is provided but has not yet been executed, because the development sandbox restricts local networking. SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were verified without network sockets.
+For a repeatable HTTP contract check against the running simulator, run `python scripts/mcp_smoke.py --base http://127.0.0.1:8000`. This verifies exact names, schemas, bearer auth and the eight tool calls. It is an automated test order, not a real food order. This wire-level test was run successfully by the project owner on 2026-12-27 against the local running server:
+```text
+PASS: bearer protection, exact required tool names, typed schemas and all eight MCP calls
+```
+SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were also verified without network sockets. External MCP Inspector/Claude/Cursor verification and remote deployment are still pending.
 
 ## Search and menus
 
@@ -112,7 +116,7 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 ## AI usage log
 
 - ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
-- Auth, catalogue, cart, checkout, and transport-independent MCP tool logic were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; wire-level MCP and remote HTTP tests remain unverified; no fabricated test scores or deployment links are included.
+- Auth, catalogue, cart, checkout, and transport-independent MCP tool logic were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remote deployment tests remain pending; no fabricated test scores or deployment links are included.
 - The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
 
 See SUBMISSION_CHECKLIST.md for final readiness gates.
