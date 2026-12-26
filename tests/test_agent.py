@@ -96,3 +96,13 @@ class AgentTests(unittest.TestCase):
         self.assertLessEqual(b.cart.total,300)
         self.assertFalse(b.confirmation_required)
         self.assertIsNone(b.order)
+
+    def test_unknown_profile_allergen_explains_safe_block(self):
+        user=self.account(diet="veg",budget=500,allergens=["order something spicy under 300"])
+        reply=self.chat("Order something spicy under 300",user=user)
+        self.assertIn("cannot verify these allergy entries",reply.text)
+        self.assertIn("Food profile",reply.text)
+        self.assertFalse(reply.cart.items)
+        self.assertFalse(reply.confirmation_required)
+        self.assertIsNone(reply.order)
+        self.assertEqual(user.profile.allergens,["order_something_spicy_under_300"])

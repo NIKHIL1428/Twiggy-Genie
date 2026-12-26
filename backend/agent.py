@@ -5,6 +5,7 @@ from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace
 from .agent_planner import RulePlanner,affirmation,rejection
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
+from .constraints import allergens_for
 from .mcp_tools import ToolAddInput,ToolFacade
 from .models import Account
 from .search import SearchFilters
@@ -185,6 +186,11 @@ class GenieAgent:
         exclusions=sorted(set(req.exclude_allergens+cart.limits.exclude_allergens))
         if len(exclusions)>50:
             return "There are too many allergy restrictions to verify safely. Please review your requirements.",None
+        _, unknown = allergens_for(user.profile.allergens + exclusions)
+        if unknown:
+            return ("The catalogue cannot verify these allergy entries: " +
+                    ", ".join(sorted(x.replace("_", " ") for x in unknown)) +
+                    ". Check your Food profile or request for typing mistakes. Keep any real allergies saved; I cannot safely recommend food while they are unverified."),None
         filters=SearchFilters(query=plan.query,cuisine=plan.cuisine,diet=req.diet,
             exclude_allergens=exclusions,
             max_price=remaining//plan.quantity if remaining is not None else None,
