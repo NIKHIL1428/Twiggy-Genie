@@ -1,0 +1,42 @@
+import json
+import unittest
+from backend.agent_planner import RulePlanner
+from backend.llm_planner import CompatiblePlanner
+from backend.models import Profile
+
+class LLMPlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.profile=Profile(diet="veg",city="Delhi",allergens=["peanut"],budget=500)
+        self.rules=RulePlanner(["Masala Dosa","Paneer Biryani"])
+
+    def planner(self,proposal):
+        return CompatiblePlanner(self.rules,"https://example.invalid/v1","test-model","fake-local-test-key",
+            transport=lambda p:{"choices":[{"message":{"content":json.dumps(proposal)}}]})
+
+    def test_model_cannot_relax_explicit_constraints(self):
+        planner=self.planner({"action":"order","query":"chicken","requirements":{"max_total":900,"diet":"nonveg"}})
+        plan,mode=planner.plan_with_history("order masala dosa under 300 no peanuts vegetarian",[],self.profile)
+        self.assertEqual(mode,"llm")
+        self.assertEqual(plan.query,"masala dosa")
+        self.assertEqual(plan.requirements.max_total,300)
+        self.assertEqual(plan.requirements.diet,"veg")
+        self.assertIn("peanuts",plan.requirements.exclude_allergens)
+
+    def test_llm_cannot_emit_place_or_cancel(self):
+        for action in ("place_order","cancel","clear"):
+            p=self.planner({"action":action})
+            plan,mode=p.plan_with_history("something nice",[],self.profile)
+            self.assertEqual(plan.action,"clarify")
+            self.assertEqual(mode,"deterministic")
+
+    def test_vague_message_cannot_become_cart_mutation(self):
+        p=self.planner({"action":"order","query":"masala dosa"})
+        self.assertEqual(p.plan_with_history("something nice",[],self.profile)[0].action,"clarify")
+
+    def test_provider_failure_falls_back(self):
+        def unavailable(_):
+            raise OSError("offline")
+        p=CompatiblePlanner(self.rules,"https://example.invalid/v1","test-model","fake-local-test-key",unavailable)
+        plan,mode=p.plan_with_history("order masala dosa",[],self.profile)
+        self.assertEqual(mode,"deterministic")
+        self.assertEqual(plan.action,"order")
