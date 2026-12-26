@@ -2,13 +2,14 @@
 import re
 from .agent_models import Plan
 from .cart import Requirements
+from .hinglish import rewrite_hinglish
 
 NUMBER_WORDS={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,
               "ek":1,"do":2,"teen":3,"char":4,"paanch":5}
 CUISINES=("north indian","south indian","chinese","biryani","street food","healthy","desserts","seafood")
 ALLERGENS=("peanut","peanuts","groundnuts","tree nuts","nuts","dairy","milk","egg","eggs","gluten","wheat","soy","soya","shellfish","prawns","shrimp")
 AFFIRMATIVES={"yes","yes please","confirm","confirm order","place the order","place order","haan","ha","han","haan please","haan kar do","kar do","confirm karo"}
-NEGATIVES={"no","no thanks","not now","don't order","do not order","nahi","nahin","cancel confirmation"}
+NEGATIVES={"no","no thanks","not now","don't order","do not order","nahi","nahin","order mat karo","nahi order mat karo","cancel confirmation"}
 
 def normalized(text:str) -> str:
     return re.sub(r"\s+"," ",text.strip().casefold().rstrip(" .!?"))
@@ -27,7 +28,7 @@ def parse_number(value:str) -> int|None:
     return number if 1<=number<=100 else None
 
 def parse_requirements(text:str) -> Requirements:
-    s=normalized(text)
+    s=rewrite_hinglish(normalized(text))
     budget=re.search(r"(?:under|below|less than|up to|within|budget(?: of)?|max(?:imum)?)\s*(?:rs\.?|inr|\u20b9)?\s*(\d[\d,]*)(?!\d)(?!\s*(?:minutes?|mins?))",s)
     eta=re.search(r"(?:in|within|under|arrives? in|max(?:imum)?)\s*(\d+)\s*(?:minutes?|mins?)",s)
     max_total=int(budget.group(1).replace(",","")) if budget else None
@@ -40,17 +41,24 @@ def parse_requirements(text:str) -> Requirements:
     elif re.search(r"\bnon[- ]?veg(?:etarian)?\b",s): diet="nonveg"
     elif re.search(r"\b(?:veg|vegetarian)\b",s): diet="veg"
     allergens=[]
-    m=re.search(r"(?:allergic to|allergy to|allergies to|without|avoid|no)\s+([^.;]+)",s)
-    if m:
-        segment=m.group(1)
+    markers=list(re.finditer(r"\b(allergic to|allergy to|allergies to|without|avoid|no)\s+",s))
+    for i,marker in enumerate(markers):
+        segment=s[marker.end():markers[i+1].start() if i+1<len(markers) else len(s)]
+        segment=re.split(r"[.;]",segment,maxsplit=1)[0]
+        found=[]
         for name in ALLERGENS:
             if re.match(r"^(?:any\s+)?"+re.escape(name)+r"\b",segment) or re.search(r"(?:,|\band\b)\s*"+re.escape(name)+r"\b",segment):
-                allergens.append(name)
-    if not allergens:
-        explicit=re.search(r"(?:allergic to|allergy to|allergies to)\s+([^,.;]+)",s)
-        if explicit:
-            # Unknown allergens must fail closed rather than be silently forgotten.
-            allergens.append(explicit.group(1).strip())
+                found.append(name)
+        allergens.extend(found)
+        # Each explicit allergy marker is evaluated independently; a known allergy
+        # elsewhere in the sentence must not hide an unknown one.
+        if marker.group(1) in ("allergic to","allergy to","allergies to"):
+            for part in re.split(r",|\band\b",segment):
+                item=part.strip()
+                if not item or re.match(r"(?:i\b|i'm\b|my\b|please\b|under\b|within\b|order\b)",item):
+                    continue
+                if not any(re.match(r"^(?:any\s+)?"+re.escape(name)+r"\b",item) for name in ALLERGENS):
+                    allergens.append(item)
     return Requirements(diet=diet,exclude_allergens=sorted(set(allergens)),max_total=max_total,max_eta_minutes=max_eta)
 
 class RulePlanner:
@@ -59,7 +67,7 @@ class RulePlanner:
         self.restaurants=sorted({n.casefold() for n in (restaurant_names or [])},key=len,reverse=True)
 
     def plan(self,text:str) -> Plan:
-        s=normalized(text)
+        s=rewrite_hinglish(normalized(text))
         req=parse_requirements(s)
         if s in ("my usual","what is my usual","what's my usual","suggest my usual"):
             return Plan(action="usual",requirements=req)
@@ -103,7 +111,7 @@ class RulePlanner:
         min_spice=3 if "spicy" in s and "less spicy" not in s and "not spicy" not in s else None
         max_spice=2 if re.search(r"\b(?:mild|less spicy|not spicy)\b",s) else None
         q=1
-        amount=re.search(r"(?:\bfor\s+|\border\s+|\bget me\s+)(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",s)
+        amount=re.search(r"(?:\bfor\s+|\border\s+|\bget me\s+)(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char|paanch)\b",s)
         if amount:
             q=parse_number(amount.group(1))
             if q is None:

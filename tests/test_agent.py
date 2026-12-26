@@ -141,3 +141,15 @@ class AgentTests(unittest.TestCase):
         rows=self.facade.search_restaurants(user,SearchFilters(query=restaurant.name))
         self.assertTrue(rows.restaurants)
         self.assertNotIn('"description"',rows.model_dump_json())
+
+    def test_hinglish_order_and_confirmation(self):
+        reply=self.chat("300 ke andar kuch teekha mangao, 30 minute mein, moongfali nahi, main veg hoon")
+        self.assertTrue(reply.confirmation_required,reply.text)
+        self.assertLessEqual(reply.cart.total,300)
+        self.assertLessEqual(reply.cart.eta_minutes,30)
+        self.assertIsNone(reply.order)
+        self.assertTrue(all("peanut" not in line.dish.allergens for line in reply.cart.items))
+        confirmed=self.chat("haan kar do",reply)
+        self.assertEqual(confirmed.order.status,"PLACED")
+        track=self.chat("mera order ka status batao",confirmed)
+        self.assertEqual(track.order.order_id,confirmed.order.order_id)
