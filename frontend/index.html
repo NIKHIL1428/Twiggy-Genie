@@ -7,6 +7,7 @@
   <title>Genie | Twiggy</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/stream.js" defer></script>
+  <script src="/assets/voice.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -43,7 +44,8 @@
       </div>
       <div class="composer-area">
         <div id="confirmation" class="confirmation hidden" role="status"><div><strong id="confirmationTitle">Ready to order?</strong><p id="confirmationText">Review the cart and confirm before placing.</p></div><div class="confirm-actions"><button class="outline-button" id="declineBtn">Not yet</button><button class="primary-button" id="confirmBtn">Confirm order</button></div></div>
-        <form id="chatForm" class="composer"><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Ask Genie to find your next meal..." aria-label="Message Genie" required></textarea><button type="submit" id="sendBtn" class="send-button" aria-label="Send message">↑</button></form>
+        <form id="chatForm" class="composer"><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Ask Genie to find your next meal..." aria-label="Message Genie" required></textarea><button type="button" id="micBtn" class="voice-button" aria-pressed="false" aria-label="Start voice input" title="Start voice input">Mic</button><button type="submit" id="sendBtn" class="send-button" aria-label="Send message">↑</button></form>
+        <div id="voiceStatus" class="voice-status hidden" role="status"></div>
         <div class="composer-footer"><span>Genie checks your food preferences and asks before ordering.</span><button id="mobileOrders" class="link-button mobile-only">Orders</button></div>
       </div>
     </main>

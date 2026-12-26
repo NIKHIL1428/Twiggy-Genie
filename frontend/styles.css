@@ -30,3 +30,11 @@
 .tracking-steps span[aria-current=step]{background:#eef5ec;border-radius:5px;padding-bottom:5px}
 .tracking-actions{display:flex;gap:8px;margin-top:10px}.tracking-actions button[hidden]{display:none!important}
 @media(max-width:420px){.tracking-card{padding:12px}.tracking-steps span{font-size:9px}}
+
+
+.voice-button{flex:none;min-width:42px;height:43px;border:1px solid #cfdbcc;border-radius:12px;background:#f4f7f1;color:var(--green);font-weight:650;font-size:12px;padding:0 9px}
+.voice-button[aria-pressed=true]{background:#f9e5e2;border-color:#bd6d62;color:#9a3d36}
+.voice-status{font-size:11px;color:var(--green);padding:7px 4px 0;line-height:1.4}
+.read-aloud{border:0;background:transparent;color:var(--green);font-size:11px;text-decoration:underline;padding:5px 4px;margin:4px 0;cursor:pointer}
+.read-aloud[aria-pressed=true]{color:#a6482e}
+@media(max-width:420px){.voice-button{min-width:35px;padding:0 5px;font-size:11px}}

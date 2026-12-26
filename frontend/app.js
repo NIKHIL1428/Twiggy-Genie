@@ -4,6 +4,28 @@ const money = n => new Intl.NumberFormat("en-IN", {style:"currency", currency:"I
 const state = {token: sessionStorage.getItem("twiggy-token"), conversation: sessionStorage.getItem("twiggy-conversation"), account:null, cart:null, stage:null, busy:false, authMode:"login"};
 let toastTimer;
 const trackingCards=new Map();
+const voice=GenieVoice.createVoice({
+  onDraft:text=>{
+    if(!state.token||state.busy)return;
+    const input=$("chatInput");
+    input.value=(input.value.trim() ? input.value.trim()+" "+text : text).slice(0,2000);
+    input.focus();
+    $("voiceStatus").textContent="Voice draft ready. Review it before sending.";
+    show("voiceStatus",true);
+  },
+  onState:mode=>{
+    $("micBtn").setAttribute("aria-pressed",String(mode!=="idle"));
+    $("micBtn").textContent=mode==="idle"?"Mic":"Stop";
+    $("micBtn").setAttribute("aria-label",mode==="idle"?"Start voice input":"Stop voice input");
+    if(mode!=="idle"){
+      $("voiceStatus").textContent=mode==="listening"?"Listening... Speak your request.":"Starting microphone...";
+      show("voiceStatus",true);
+    }else if($("voiceStatus").textContent.startsWith("Listening")||$("voiceStatus").textContent.startsWith("Starting")){
+      show("voiceStatus",false);
+    }
+  },
+  onError:message=>{ $("voiceStatus").textContent=message;show("voiceStatus",true); }
+});
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -21,7 +43,7 @@ function setConversation(id) {
   else sessionStorage.removeItem("twiggy-conversation");
 }
 function resetSession() {
-  stopTracking();
+  stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);
   state.token = null; state.account = null; state.cart = null; sessionStorage.removeItem("twiggy-token");
   setConversation(null); setStage(null); $("messages").replaceChildren(); show("welcome", true);
   $("accountName").textContent = "Guest"; $("accountCity").textContent = "Not signed in";
@@ -83,7 +105,7 @@ async function loadAccount() {
     try {
       const history = await api("/api/genie/conversations/"+encodeURIComponent(state.conversation));
       $("messages").replaceChildren();
-      history.messages.forEach(m=>appendMessage(m.role,m.text));
+      history.messages.forEach(m=>{const bubble=appendMessage(m.role,m.text);if(m.role==="assistant")addReadAloud(bubble,m.text);});
       renderCart(history.cart); setStage(history.confirmation_stage);
       if(history.last_order) attachTracking(history.last_order,$("messages"));
     } catch (error) { setConversation(null); setStage(null); toast(error.message); }
@@ -113,6 +135,8 @@ function setStage(stage) {
 }
 function controls() {
   for (const id of ["sendBtn","confirmBtn","declineBtn","newChat","mobileNewChat","logoutBtn","profileNav","mobileProfile"]) if ($(id)) $(id).disabled = state.busy || !state.token;
+  $("micBtn").disabled=state.busy || !state.token || !voice.canRecognize;
+  $("micBtn").title=voice.canRecognize?"Voice input (browser speech service)":"Voice input unavailable; type your message";
   $("reviewBtn").disabled = state.busy || !state.cart?.checkout_ready;
   $("clearCart").disabled = state.busy || !state.cart?.items.length;
   $("cartBody").querySelectorAll("button").forEach(b=>b.disabled=state.busy);
@@ -173,6 +197,7 @@ function updateTrace(container,data) {
 async function sendMessage(text) {
   text=text.trim();
   if (!text || state.busy || !state.token) return;
+  voice.stop();voice.stopSpeaking();show("voiceStatus",false);
   state.busy=true; controls(); $("chatInput").value=""; setStage(null);
   appendMessage("user",text); const bubble=appendMessage("assistant","Thinking...");
   let done=false, streamed=false;
@@ -187,6 +212,7 @@ async function sendMessage(text) {
         done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);
         renderCart(data.cart); setStage(data.confirmation_stage);
         $("modeBadge").textContent=data.mode==="llm"?"AI planner":"Rule-based Genie";
+        addReadAloud(bubble,data.text);
         if(data.order) attachTracking(data.order,bubble.content);
       }
       if (event==="error") throw new Error(data.message || "Chat failed");
@@ -208,6 +234,31 @@ async function sendMessage(text) {
     }
   } finally {state.busy=false; controls(); scrollChat();}
 }
+let voiceConsent=false;
+$("micBtn").onclick=()=>{
+  if(!state.token||state.busy||!voice.canRecognize)return;
+  if(voice.listening){voice.stop();return;}
+  if(!voiceConsent){
+    if(!confirm("Voice input uses your browser's speech recognition service, which may process audio online. Twiggy receives only the edited text you send. Continue?"))return;
+    voiceConsent=true;
+  }
+  voice.stopSpeaking();
+  voice.start("en-IN");
+};
+function addReadAloud(bubble,text){
+  if(!voice.canSpeak||!bubble.content||!text)return;
+  const button=el("button","read-aloud","Read aloud");
+  button.type="button";button.setAttribute("aria-pressed","false");
+  button.onclick=()=>{
+    if(button.getAttribute("aria-pressed")==="true"){voice.stopSpeaking();return;}
+    voice.stop();
+    const reset=()=>{button.textContent="Read aloud";button.setAttribute("aria-pressed","false");};
+    button.textContent="Stop reading";button.setAttribute("aria-pressed","true");
+    if(!voice.speak(text,reset))reset();
+  };
+  bubble.content.append(button);
+}
+window.addEventListener("pagehide",()=>{voice.stop();voice.stopSpeaking();stopTracking();});
 $("chatForm").onsubmit=e=>{e.preventDefault();sendMessage($("chatInput").value);};
 $("chatInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("chatForm").requestSubmit();}};
 document.querySelectorAll(".suggestion").forEach(b=>b.onclick=()=>sendMessage(b.dataset.prompt));
@@ -215,7 +266,7 @@ $("reviewBtn").onclick=()=>{closeCart();sendMessage("checkout");};
 $("clearCart").onclick=()=>{if(confirm("Clear your cart?")) mutateCart("/api/cart","DELETE");};
 $("confirmBtn").onclick=()=>sendMessage("yes");
 $("declineBtn").onclick=()=>sendMessage("no");
-function newChat() {if(state.busy)return;stopTracking();setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
+function newChat() {if(state.busy)return;stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
 $("newChat").onclick=newChat;
 if($("mobileNewChat"))$("mobileNewChat").onclick=newChat;
 $("chatNav").onclick=()=> $("chatInput").focus();
