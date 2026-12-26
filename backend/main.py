@@ -3,6 +3,8 @@ from pathlib import Path
 import sqlite3
 from fastapi import Depends, FastAPI, Header, HTTPException
 from .catalogue import Catalogue
+from .cart import AddItem, CartError, CartService, CartView, SetQuantity, SwapItem
+from .cart_repository import CartRepository
 from .search import CatalogueService, SearchFilters, RestaurantResult, MenuResult
 from .models import Account, Login, Profile, Signup, Token
 from .store import Store, default_db_path
@@ -11,7 +13,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="Twiggy Commerce API", version="0.1.0")
     store = Store(db_path or default_db_path())
     app.state.store = store
-    catalogue_service = CatalogueService(Catalogue.load())
+    catalogue = Catalogue.load()
+    catalogue_service = CatalogueService(catalogue)
+    cart_service = CartService(CartRepository(store), catalogue)
+    app.state.cart = cart_service
     app.state.catalogue = catalogue_service
 
     def bearer(authorization: str | None = Header(default=None)) -> str:
@@ -74,6 +79,36 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             return catalogue_service.menu(user.profile, restaurant_id)
         except KeyError:
             raise HTTPException(404, "Restaurant not found in your city")
+
+    def cart_call(operation, *args):
+        try:
+            return operation(*args)
+        except CartError as exc:
+            raise HTTPException(exc.status, {"code": exc.code, "message": exc.message})
+
+    @app.get("/api/cart", response_model=CartView)
+    def view_cart(user: Account = Depends(current_user)):
+        return cart_service.view(user.id)
+
+    @app.post("/api/cart/items", response_model=CartView)
+    def add_to_cart(request: AddItem, user: Account = Depends(current_user)):
+        return cart_call(cart_service.add, user.id, request)
+
+    @app.patch("/api/cart/items/{dish_id}", response_model=CartView)
+    def update_quantity(dish_id: str, request: SetQuantity, user: Account = Depends(current_user)):
+        return cart_call(cart_service.set_quantity, user.id, dish_id, request)
+
+    @app.delete("/api/cart/items/{dish_id}", response_model=CartView)
+    def remove_cart_item(dish_id: str, user: Account = Depends(current_user)):
+        return cart_service.remove(user.id, dish_id)
+
+    @app.post("/api/cart/swap", response_model=CartView)
+    def swap_cart_item(request: SwapItem, user: Account = Depends(current_user)):
+        return cart_call(cart_service.swap, user.id, request)
+
+    @app.delete("/api/cart", response_model=CartView)
+    def clear_cart(user: Account = Depends(current_user)):
+        return cart_service.clear(user.id)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
