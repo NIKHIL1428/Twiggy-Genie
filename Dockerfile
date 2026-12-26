@@ -3,6 +3,7 @@ FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     TWIGGY_DB=/data/twiggy.sqlite3 \
+    LLM_QUOTA_ENABLED=1 \
     PORT=8000
 
 WORKDIR /app
