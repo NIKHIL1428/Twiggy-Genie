@@ -1,0 +1,65 @@
+name: Verify Twiggy Genie
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TWIGGY_DB: ${{ runner.temp }}/twiggy-ci.sqlite3
+      LLM_BASE_URL: ""
+      LLM_MODEL: ""
+      LLM_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -q
+      - run: node --test tests/*.test.cjs
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t twiggy-ci .
+      - name: Start isolated evaluation container
+        run: |
+          docker run -d --name twiggy-ci -p 127.0.0.1:18000:8000 twiggy-ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify public entry and authenticated MCP
+        run: |
+          python3 scripts/deployment_smoke.py --base http://127.0.0.1:18000
+          python3 scripts/mcp_smoke.py --base http://127.0.0.1:18000
+          python3 scripts/order_stream_smoke.py --base http://127.0.0.1:18000
+          python3 scripts/group_smoke.py --base http://127.0.0.1:18000
+      - name: Verify database survives restart
+        run: |
+          docker restart twiggy-ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health; then break; fi
+            sleep 2
+          done
+          docker exec twiggy-ci python -c "import sqlite3,os; c=sqlite3.connect(os.environ['TWIGGY_DB']); assert c.execute('SELECT count(*) FROM users').fetchone()[0]>0"
+      - name: Cleanup
+        if: always()
+        run: docker rm -fv twiggy-ci || true
