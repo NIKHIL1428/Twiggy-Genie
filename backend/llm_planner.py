@@ -27,7 +27,7 @@ class CompatiblePlanner:
     def plan_with_history(self,text,history,profile):
         fallback=self.rules.plan(text)
         # Transaction-changing intents and exact approvals are handled by deterministic code.
-        if fallback.action in ("quantity","swap","view","preview","clear","track","cancel"):
+        if fallback.action in ("quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual"):
             return fallback,"deterministic"
         schema=Plan.model_json_schema()
         context={k:profile.model_dump()[k] for k in ("diet","allergens","city","budget")}

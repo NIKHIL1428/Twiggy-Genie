@@ -54,12 +54,17 @@ def parse_requirements(text:str) -> Requirements:
     return Requirements(diet=diet,exclude_allergens=sorted(set(allergens)),max_total=max_total,max_eta_minutes=max_eta)
 
 class RulePlanner:
-    def __init__(self,dish_names:list[str]):
+    def __init__(self,dish_names:list[str],restaurant_names:list[str]|None=None):
         self.names=sorted({n.split(" (")[0].casefold() for n in dish_names},key=len,reverse=True)
+        self.restaurants=sorted({n.casefold() for n in (restaurant_names or [])},key=len,reverse=True)
 
     def plan(self,text:str) -> Plan:
         s=normalized(text)
         req=parse_requirements(s)
+        if s in ("my usual","what is my usual","what's my usual","suggest my usual"):
+            return Plan(action="usual",requirements=req)
+        if re.fullmatch(r"(?:order|get me|reorder|add) (?:my )?usual(?: food| meal)?",s):
+            return Plan(action="reorder_usual",requirements=req)
         if re.search(r"\b(?:view|show|check)\b.*\bcart\b",s) or s in ("cart","my cart"):
             return Plan(action="view")
         if s in ("checkout","check out","preview order","show order preview","review order"):
@@ -78,7 +83,10 @@ class RulePlanner:
         if re.search(r"\b(?:swap|replace|change)\b",s) and re.search(r"less spicy|mild",s):
             return Plan(action="swap",max_spice=2,requirements=req)
         if "order from" in s or "from restaurant" in s:
-            return Plan(action="clarify",question="Which restaurant or dish should I use? I can search the current catalogue for you.")
+            named=next((name for name in self.restaurants if re.search(r"\b"+re.escape(name)+r"\b",s)),None)
+            if named:
+                return Plan(action="order",query=named,requirements=req)
+            return Plan(action="clarify",question="I couldn't identify that restaurant in the catalogue. Which restaurant or dish should I use?",requirements=req)
         query=None
         text_for_match=re.sub(r"\bbiryanis\b","biryani",s)
         for name in self.names:

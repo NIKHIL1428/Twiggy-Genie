@@ -6,6 +6,7 @@ from .agent_planner import RulePlanner,affirmation,rejection
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
+from .preferences import usual_dishes
 from .mcp_tools import ToolAddInput,ToolFacade
 from .models import Account
 from .search import SearchFilters
@@ -13,7 +14,7 @@ from .search import SearchFilters
 class GenieAgent:
     def __init__(self,facade:ToolFacade,repository:ConversationRepository,planner=None):
         self.facade,self.repo=facade,repository
-        self.planner=planner or RulePlanner([d.name for d in facade.catalogue.catalogue.dishes.values()])
+        self.planner=planner or RulePlanner([d.name for d in facade.catalogue.catalogue.dishes.values()],[r.name for r in facade.catalogue.catalogue.restaurants.values()])
         # Fixed striped locks serialize turns for the same user within this process.
         self._locks=[threading.RLock() for _ in range(64)]
 
@@ -152,6 +153,27 @@ class GenieAgent:
                 return "Which order ID would you like me to use?",None
             order=tool("track_order" if plan.action=="track" else "cancel_order",order_id)
             return f"Order {order.order_id}: {order.status}.",order
+        if plan.action in ("usual","reorder_usual"):
+            catalogue=self.facade.catalogue.catalogue
+            history=tool("list_orders",100).orders
+            choices=usual_dishes(history,user.profile,catalogue)
+            if not choices:
+                return "I don't have any completed orders that match your current food profile. What would you like to try?",None
+            if plan.action=="usual":
+                dish=choices[0]
+                restaurant=catalogue.restaurants[dish.restaurant_id]
+                return f"Your usual is {dish.name} from {restaurant.name}, currently INR {dish.price}. Say order my usual to preview one portion.",None
+            cart=tool("view_cart")
+            if cart.items:
+                return "Your cart already contains food. Would you like to review or clear it before ordering your usual?",None
+            for dish in choices:
+                try:
+                    tool("add_to_cart",ToolAddInput(dish_id=dish.id,restaurant_id=dish.restaurant_id,
+                                                   quantity=1,requirements=plan.requirements))
+                    return cart_after_edit(),None
+                except CartError:
+                    continue
+            return "Your usual is not currently eligible. What else would you like to try?",None
         if plan.action=="quantity":
             cart=tool("view_cart")
             if len(cart.items)!=1:
