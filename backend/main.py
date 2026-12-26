@@ -1,0 +1,69 @@
+"""HTTP entrypoint; external tools will reuse the same authenticated service."""
+from pathlib import Path
+import sqlite3
+from fastapi import Depends, FastAPI, Header, HTTPException
+from .models import Account, Login, Profile, Signup, Token
+from .store import Store, default_db_path
+
+def create_app(db_path: str | Path | None = None) -> FastAPI:
+    app = FastAPI(title="Twiggy Commerce API", version="0.1.0")
+    store = Store(db_path or default_db_path())
+    app.state.store = store
+
+    def bearer(authorization: str | None = Header(default=None)) -> str:
+        parts = (authorization or "").split()
+        if len(parts) != 2 or parts[0].lower() != "bearer" or len(parts[1]) > 256:
+            raise HTTPException(401, "Valid bearer token required", headers={"WWW-Authenticate": "Bearer"})
+        return parts[1]
+
+    def current_user(token: str = Depends(bearer)) -> Account:
+        account = store.authenticate(token)
+        if account is None:
+            raise HTTPException(401, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"})
+        return account
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.post("/api/auth/signup", response_model=Token, status_code=201)
+    def signup(request: Signup):
+        try:
+            return Token(token=store.create_user(request.profile, request.email, request.password))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Email is already registered")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+
+    @app.post("/api/auth/login", response_model=Token)
+    def login(request: Login):
+        token = store.login(request.email, request.password)
+        if not token:
+            raise HTTPException(401, "Invalid credentials")
+        return Token(token=token)
+
+    @app.post("/api/eval/token", response_model=Token)
+    def eval_token(profile: Profile):
+        try:
+            return Token(token=store.create_user(profile))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+
+    @app.get("/api/profile", response_model=Account)
+    def profile(user: Account = Depends(current_user)):
+        return user
+
+    @app.put("/api/profile", response_model=Profile)
+    def update_profile(profile: Profile, user: Account = Depends(current_user)):
+        try:
+            return store.update_profile(user.id, profile)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(token: str = Depends(bearer), user: Account = Depends(current_user)):
+        store.revoke(token)
+
+    return app
+
+app = create_app()
