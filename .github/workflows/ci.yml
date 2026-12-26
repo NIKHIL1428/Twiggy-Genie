@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      TWIGGY_DB: ${{ runner.temp }}/twiggy-ci.sqlite3
+      TWIGGY_DB: /tmp/twiggy-ci.sqlite3
       LLM_BASE_URL: ""
       LLM_MODEL: ""
       LLM_API_KEY: ""
