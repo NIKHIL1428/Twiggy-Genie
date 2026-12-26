@@ -1,0 +1,25 @@
+# Minimize context and prevent local state or secrets from entering the image.
+.git
+.github
+.agents
+.codex
+.aws
+.env
+.env.*
+**/.env
+**/.env.*
+*.sqlite3
+*.sqlite3-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/__pycache__
+**/*.pyc
+.venv
+node_modules
+tests
+scripts
+evals
+*.docx
+*.md
+DATA SETS/**/*.csv
+DATA SETS/**/intents.json
