@@ -26,7 +26,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Hinglish aliases and browser speech recognition/read-aloud implemented and mock-tested.
 - [ ] Separately verify real microphone and read-aloud on a supported device/browser.
 - [x] Group orders implemented; hosted HTTP membership, contribution, host transfer and consent boundary passed.
-- [ ] Verify group collaboration manually in two browser sessions.
+- [x] Hosted group collaboration verified in two fresh independent browser sessions: invite/join, ₹187 each, ₹374 synchronized total, host-only transfer, locked group, isolated personal bag, preview/decline and empty order history (2026-12-27).
 - [x] Responsive desktop/390px mobile viewport checked; dark semantic palette contrast and labelled diet indicators locally tested.
 - [ ] Final mobile device/dark-theme visual retest.
 
