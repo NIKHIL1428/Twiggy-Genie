@@ -99,6 +99,44 @@ class DishChoiceTests(unittest.TestCase):
         self.assertEqual(selected.provider_usage.attempts,0)
         self.assertEqual(self.agent.chat(user,ChatRequest(message="yes",conversation_id=reply.conversation_id)).order.status,"PLACED")
 
+    def test_related_alternatives_prioritize_requested_ingredient(self):
+        for city in ("Delhi","Pune"):
+            with self.subTest(city=city):
+                profile=Profile(city=city,diet="nonveg",allergens=["peanut"],budget=600)
+                user=self.store.authenticate(self.store.create_user(profile))
+                reply=self.agent.chat(user,ChatRequest(message="chicken biryani for two under 500"))
+                self.assertTrue(reply.suggestions,reply.text)
+                self.assertIn("similar main ingredient",reply.text)
+                self.assertTrue(all("chicken" in p.name.casefold() and p.quantity==2
+                                    and p.price*2<=500 for p in reply.suggestions))
+                self.assertFalse(reply.cart.items)
+                self.assertIsNone(reply.order)
+                self.assertFalse(reply.confirmation_required)
+                self.assertTrue(all("peanut" not in self.agent.facade.catalogue.catalogue.dishes[p.dish_id].allergens
+                                    for p in reply.suggestions))
+                result=self.agent.chat(user,ChatRequest(message="option 1",conversation_id=reply.conversation_id))
+                self.assertEqual(result.cart.items[0].dish.id,reply.suggestions[0].dish_id)
+                self.assertTrue(result.confirmation_required)
+                self.assertIsNone(result.order)
+
+    def test_no_eligible_dessert_explains_other_food_or_no_match(self):
+        for city in ("Mumbai","Hyderabad"):
+            with self.subTest(city=city):
+                profile=Profile(city=city,diet="veg",allergens=["tree_nut"])
+                user=self.store.authenticate(self.store.create_user(profile))
+                reply=self.agent.chat(user,ChatRequest(message="a dessert under 150"))
+                self.assertFalse(reply.cart.items)
+                self.assertIsNone(reply.order)
+                self.assertFalse(reply.confirmation_required)
+                if reply.suggestions:
+                    self.assertIn("outside the requested cuisine",reply.text)
+                    self.assertTrue(all(x.price<=150 and x.veg_type=="veg" and
+                        "tree_nut" not in self.agent.facade.catalogue.catalogue.dishes[x.dish_id].allergens
+                        for x in reply.suggestions))
+                else:
+                    self.assertIn("INR 150",reply.text)
+                    self.assertIn("Nothing was added",reply.text)
+
     def test_typed_option_inherits_allergy_budget_and_eta_constraints(self):
         reply=self.agent.chat(self.user,ChatRequest(message="suggest food under 300 no dairy within 45 minutes spicy"))
         self.assertGreaterEqual(len(reply.suggestions),2,reply.text)

@@ -384,20 +384,47 @@ class GenieAgent:
         candidates=[(r.restaurant,item) for r in rows for item in r.suggested_dishes
                     if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
         alternative=False
+        related=False
         if not candidates and (plan.query or plan.cuisine) and not meal:
-            # Relax only the food selector, never diet, allergen, budget, ETA or spice.
-            # Explicitly offer alternatives; do not put a substitute in the cart automatically.
-            alternative_rows=tool("search_restaurants",filters.model_copy(update={"query":None,"cuisine":None})).restaurants
-            candidates=[(r.restaurant,item) for r in alternative_rows for item in r.suggested_dishes
-                        if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
+            # First try a related main ingredient, then broader options. The only
+            # relaxed fields are food selectors; all hard filters stay unchanged.
+            # Alternatives are always read-only until explicitly selected.
+            ingredients={"chicken","paneer","mutton","fish","prawn","egg","tofu","mushroom","soya"}
+            query_tokens=re.findall(r"[a-z]+",(plan.query or "").casefold())
+            anchor=next((token for token in query_tokens if token in ingredients),None)
+            if anchor and len(query_tokens)>1:
+                related_rows=tool("search_restaurants",filters.model_copy(update={"query":anchor,"cuisine":None})).restaurants
+                candidates=[(r.restaurant,item) for r in related_rows for item in r.suggested_dishes
+                            if (cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id)
+                            and anchor in re.findall(r"[a-z]+",item.dish.name.casefold())]
+                related=bool(candidates)
+            if not candidates:
+                alternative_rows=tool("search_restaurants",filters.model_copy(update={"query":None,"cuisine":None})).restaurants
+                candidates=[(r.restaurant,item) for r in alternative_rows for item in r.suggested_dishes
+                            if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
             alternative=bool(candidates)
+            if alternative:
+                # Prioritize distinct named dishes so three variants of one dish
+                # do not obscure other choices; retain the search's ranked order.
+                unique=[];duplicate=[];names=set()
+                for pair in candidates:
+                    name=pair[1].dish.name.split(" (")[0].casefold()
+                    if name in names:duplicate.append(pair)
+                    else:names.add(name);unique.append(pair)
+                candidates=unique+duplicate
         if not candidates:
             if plan.quantity>1 and max_total:
-                return f"I cannot find {plan.quantity} portions that meet your INR {max_total} budget and safety restrictions. Would fewer portions work?",None
-            return "I couldn't find that food within your diet, allergen, budget and delivery constraints. Would you like a safer alternative?",None
+                return f"I cannot find {plan.quantity} portions in your delivery city that meet your INR {max_total} budget and other restrictions. Nothing was added. Would fewer portions or a different dish work?",None
+            if max_total is not None:
+                return f"I couldn't find an eligible dish in your delivery city within your INR {max_total} budget and other restrictions. Nothing was added. Would you like to try a different dish or budget?",None
+            return "I couldn't find that food in your delivery city within your diet, allergen and delivery constraints. Nothing was added. Would you like a different dish?",None
         if plan.action=="search" or alternative:
             label=("I couldn't find an exact match within your restrictions. Here are eligible alternatives (different dishes)"
                    if alternative else "Here are some eligible options")
+            if related:
+                label+=" with a similar main ingredient"
+            elif alternative and plan.cuisine:
+                label+=" outside the requested cuisine"
             if meal:
                 if weather_requested:
                     weather=self.weather.get(user.profile.city)
