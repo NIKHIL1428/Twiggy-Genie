@@ -24,11 +24,13 @@ from .cart_repository import CartRepository
 from .search import CatalogueService, SearchFilters, RestaurantResult, MenuResult
 from .models import Account, Login, Profile, Signup, Token
 from .store import Store, default_db_path
+from .ingress import IngressGuard
 
 def create_app(db_path: str | Path | None = None, lifespan=None) -> FastAPI:
     app = FastAPI(title="Twiggy Commerce API", version="0.1.0", lifespan=lifespan)
     store = Store(db_path or default_db_path())
     app.state.store = store
+    app.add_middleware(IngressGuard, store=store)
     catalogue = Catalogue.load()
     catalogue_service = CatalogueService(catalogue)
     cart_service = CartService(CartRepository(store), catalogue)
