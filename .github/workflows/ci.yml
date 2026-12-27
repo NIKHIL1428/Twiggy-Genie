@@ -63,3 +63,47 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker rm -fv twiggy-ci || true
+
+  secret-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reachable history and sensitive file types
+        run: python3 scripts/audit_history.py --require-commits 80
+      - name: Run independent redacted Gitleaks scans
+        shell: bash
+        run: |
+          set -eu
+          audit_dir="$(mktemp -d)"
+          trap 'rm -rf "$audit_dir"' EXIT
+          image=ghcr.io/gitleaks/gitleaks:v8.30.1
+          docker pull "$image"
+          for mode in git dir; do
+            opts=()
+            if [ "$mode" = git ]; then opts+=(--log-opts="--all --full-history"); fi
+            status=0
+            docker run --rm --network none --user "$(id -u):$(id -g)" \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$audit_dir:/audit" "$image" \
+              "$mode" "${opts[@]}" --redact=100 --no-banner --exit-code 3 \
+              --report-format=json --report-path="/audit/$mode.json" /repo \
+              >"$audit_dir/$mode.log" 2>&1 || status=$?
+            python3 - "$audit_dir/$mode.json" "$mode" "$status" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report, mode, status = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+          if status not in (0, 3) or not report.is_file():
+              print(f"Gitleaks {mode}: incomplete (status {status})")
+              raise SystemExit(2)
+          rows = json.loads(report.read_text()) or []
+          print(f"Gitleaks {mode}: {len(rows)} findings")
+          for row in rows:
+              print("REVIEW rule=", row.get("RuleID", "unknown"), "commit=", row.get("Commit", "working-tree"))
+          if status or rows:
+              raise SystemExit(1)
+          PY
+          done
