@@ -10,6 +10,7 @@ from .preferences import usual_dishes
 from .mcp_tools import ToolAddInput,ToolFacade
 from .models import Account
 from .search import SearchFilters
+from .meal_context import current_meal, meal_rank
 
 class GenieAgent:
     def __init__(self,facade:ToolFacade,repository:ConversationRepository,planner=None):
@@ -97,7 +98,7 @@ class GenieAgent:
                         text=plan.question or "What type of food would you like?"
                     else:
                         saved=state.pop("clarification_requirements",None)
-                        if saved and plan.action in ("order","search"):
+                        if saved and plan.action in ("order","search","meal_suggestion"):
                             plan=self._merge_clarification(plan,Requirements.model_validate(saved))
                         text,order=self._execute(plan,state,tool,user,cart_after_edit)
             except CartError as exc:
@@ -209,6 +210,10 @@ class GenieAgent:
                 except CartError:
                     continue
             return "I found no less-spicy replacement that meets your cart constraints. Would you like to try another dish?",None
+        meal=None
+        if plan.action=="meal_suggestion":
+            meal=current_meal() if plan.query=="now" else plan.query
+            plan=plan.model_copy(update={"action":"search","query":None})
         if plan.action not in ("search","order"):
             return "What type of food would you like?",None
 
@@ -232,6 +237,13 @@ class GenieAgent:
             max_price=remaining//plan.quantity if remaining is not None else None,
             max_eta_minutes=req.max_eta_minutes,min_spice=plan.min_spice,max_spice=plan.max_spice,
             limit=100,sort_by="price" if max_total is not None else "rating")
+        if meal:
+            # Recommendations also respect any stricter constraints on an existing cart.
+            rank={"nonveg":0,"eggetarian":1,"veg":2,"jain":3}
+            diets=cart.limits.diets+([req.diet] if req.diet else [])
+            eta_caps=[x for x in (req.max_eta_minutes,cart.limits.max_eta_minutes) if x is not None]
+            filters=filters.model_copy(update={"diet":max(diets,key=rank.get) if diets else None,
+                "max_eta_minutes":min(eta_caps) if eta_caps else None,"sort_by":"rating"})
         rows=tool("search_restaurants",filters).restaurants
         candidates=[(r.restaurant,item) for r in rows for item in r.suggested_dishes
                     if plan.action=="search" or cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
@@ -240,6 +252,18 @@ class GenieAgent:
                 return f"I cannot find {plan.quantity} portions that meet your INR {max_total} budget and safety restrictions. Would fewer portions work?",None
             return "I couldn't find that food within your diet, allergen, budget and delivery constraints. Would you like a safer alternative?",None
         if plan.action=="search":
+            if meal:
+                candidates.sort(key=lambda pair:(meal_rank(pair[1].dish.name,meal),-pair[1].dish.rating,pair[1].eta_minutes,pair[1].dish.price,pair[1].dish.id))
+                unique=[]
+                names=set()
+                for pair in candidates:
+                    name=pair[1].dish.name.split(" (")[0].casefold()
+                    if name not in names:
+                        names.add(name);unique.append(pair)
+                preferred=[p for p in unique if meal_rank(p[1].dish.name,meal)<99]
+                options="; ".join(f"{i.dish.name} from {r.name}, INR {i.dish.price}, {i.eta_minutes} min" for r,i in (preferred or unique)[:3])
+                label=f"Suggestions for {meal}" if preferred else f"No preferred {meal} dishes match; other eligible options"
+                return f"{label}: {options}. Which would you like? Nothing has been added to your cart.",None
             options="; ".join(f"{i.dish.name} from {r.name}, INR {i.dish.price}, {i.eta_minutes} min" for r,i in candidates[:3])
             return f"Here are some eligible options: {options}. Which would you like?",None
         for restaurant,item in candidates:
