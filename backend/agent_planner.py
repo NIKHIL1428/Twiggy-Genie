@@ -4,6 +4,7 @@ from .agent_models import Plan
 from .cart import Requirements
 from .hinglish import rewrite_hinglish
 from .meal_context import requested_meal
+from .weather_context import requested_weather
 
 NUMBER_WORDS={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,
               "ek":1,"do":2,"teen":3,"char":4,"paanch":5}
@@ -112,6 +113,8 @@ class RulePlanner:
         min_spice=3 if "spicy" in s and "less spicy" not in s and "not spicy" not in s else None
         max_spice=2 if re.search(r"\b(?:mild|less spicy|not spicy)\b",s) else None
         meal=requested_meal(s)
+        if requested_weather(s) and not query and not cuisine and not any(name in s for name in self.restaurants):
+            return Plan(action="weather_suggestion",requirements=req,min_spice=min_spice,max_spice=max_spice)
         if meal and not query and not cuisine and not any(name in s for name in self.restaurants):
             return Plan(action="meal_suggestion",query=meal,requirements=req,min_spice=min_spice,max_spice=max_spice)
         q=1
