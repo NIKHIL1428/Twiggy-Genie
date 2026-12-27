@@ -173,6 +173,10 @@ This uses fresh demo users and a simulated order, checks bearer protection and c
 
 Roman-Hindi aliases support common ordering, dietary restrictions, budgets, delivery times, quantity changes, tracking and cancellation. Example: `300 ke andar kuch teekha mangao, 30 minute mein, moongfali nahi, main veg hoon`. Explicit approval remains required; `haan kar do` is an accepted exact approval, but mixed messages cannot authorize checkout. Unsupported expressions may require clarification; this is not full multilingual translation or Hindi-language response generation.
 
+### Time-of-day suggestions (bonus)
+
+Select **Food for right now** on the welcome screen or type `Suggest food for right now`, `Suggest breakfast`, or `Suggest a vegetarian lunch under 300`. All six service cities use Indian Standard Time. Breakfast (05:00–10:59), lunch (11:00–15:59), evening snack (16:00–18:59), dinner (19:00–22:59), and late-night snack (23:00–04:59) rank actual eligible dish names using deterministic meal preferences. The shared search filters preserve saved diet, allergens, budget, open-state and requested ETA; suggestions are read-only, never automatically added or ordered, and make no Groq requests. When a preferred meal category has no eligible candidate the response explicitly offers other eligible options, or safely reports no match. The simulator uses the dataset's `is_open` flag, not real-world opening hours. Clock boundaries, constraint filters, no provider call and no cart mutation are covered by automated tests.
+
 ### Voice ordering (bonus)
 
 In a browser exposing speech recognition, press **Mic**, allow microphone access and speak in Indian English. The recognized text is appended to the editable composer; review it and press Send deliberately. Spoken approval is never sent automatically. Press **Stop** to abandon capture. Assistant replies offer a **Read aloud** button when browser speech synthesis is available. Audio is never automatically played or captured.
