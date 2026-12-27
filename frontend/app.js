@@ -44,6 +44,7 @@ const shell=document.querySelector(".app-shell");
 let dark=false;try{dark=localStorage.getItem("twiggy-theme")==="dark";}catch{}
 function applyTheme(){
   document.documentElement.dataset.theme=dark?"dark":"light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#111b18":"#f8f7f3");
   $("themeToggle").setAttribute("aria-pressed",String(dark));
   $("themeToggle").setAttribute("aria-label",dark?"Light theme":"Dark theme");
   $("themeToggle").title=dark?"Light theme":"Dark theme";
@@ -85,6 +86,14 @@ function el(tag, cls, text) {
   if (cls) n.className = cls;
   if (text != null) n.textContent = text;
   return n;
+}
+function foodIndicator(type){
+  const label=type==="veg"?"Vegetarian":type==="egg"?"Contains egg":"Non-vegetarian";
+  const indicator=el("span","food-dot"+(type==="veg"?"":type==="egg"?" nonveg egg":" nonveg"));
+  indicator.setAttribute("role","img");
+  indicator.setAttribute("aria-label",label);
+  indicator.title=label;
+  return indicator;
 }
 function show(id, visible) { $(id).classList.toggle("hidden", !visible); }
 function toast(message) {
@@ -212,7 +221,7 @@ function renderCart(cart) {
   }
   for (const line of lines) {
     const item=el("div","cart-line"), name=el("div","line-meta");
-    name.append(el("span","food-dot "+(line.dish.veg_type==="veg"?"":"nonveg")),el("strong","",line.dish.name));
+    name.append(foodIndicator(line.dish.veg_type),el("strong","",line.dish.name));
     const bottom=el("div","line-bottom"), stepper=el("div","stepper");
     const minus=el("button","","-"), plus=el("button","","+");
     minus.setAttribute("aria-label","Decrease "+line.dish.name); plus.setAttribute("aria-label","Increase "+line.dish.name);
@@ -268,7 +277,7 @@ function renderChoices(bubble,suggestions){
   const list=el("div","dish-choices");
   for(const dish of suggestions){
     const card=el("div","dish-choice"),info=el("div","dish-choice-info"),heading=el("div","dish-choice-heading");
-    heading.append(el("span","food-dot "+(dish.veg_type==="veg"?"":"nonveg")),el("strong","",dish.name));
+    heading.append(foodIndicator(dish.veg_type),el("strong","",dish.name));
     info.append(heading,el("small","",dish.restaurant),el("small","",money(dish.price*dish.quantity)+(dish.quantity>1?" · "+dish.quantity+" portions":"")+" · "+dish.eta_minutes+" min"));
     const button=el("button","choice-add","Add to bag");button.type="button";
     button.setAttribute("aria-label","Add "+dish.quantity+" "+dish.name+" from "+dish.restaurant+" to bag");
