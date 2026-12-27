@@ -149,6 +149,44 @@ class AgentTests(unittest.TestCase):
         fresh=self.user.model_copy(update={"profile":Profile(city="Mumbai",diet="veg").with_location()})
         self.assertFalse(self.chat("order my usual",user=fresh).cart.items)
 
+    def test_usual_cart_followup_clear_and_review(self):
+        first=self.chat("order something spicy under 300")
+        placed=self.chat("yes",first)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        self.cart.add(self.user.id,AddItem(dish_id=first.cart.items[0].dish.id))
+        prompt=self.chat("order my usual")
+        self.assertIn("review or clear",prompt.text)
+        # Bare clear in another conversation must not remove the existing bag.
+        unrelated=self.chat("clear")
+        self.assertTrue(unrelated.cart.items)
+        reviewed=self.chat("review",prompt)
+        self.assertIn("not your usual",reviewed.text)
+        self.assertIsNone(reviewed.order)
+        prompt=self.chat("order my usual",reviewed)
+        cleared=self.chat("clear",prompt)
+        self.assertIn("cleared",cleared.text)
+        self.assertFalse(cleared.cart.items)
+        self.assertIsNone(cleared.order)
+        self.assertEqual(cleared.provider_usage.attempts,0)
+        new=self.chat("order my usual",cleared)
+        self.assertTrue(new.confirmation_required)
+        self.assertEqual(new.cart.items[0].dish.id,first.cart.items[0].dish.id)
+        self.assertIsNone(new.order)
+
+    def test_usual_clear_does_not_delete_changed_cart(self):
+        first=self.chat("order something spicy under 300")
+        placed=self.chat("yes",first)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        dish_id=first.cart.items[0].dish.id
+        self.cart.add(self.user.id,AddItem(dish_id=dish_id))
+        prompt=self.chat("order my usual")
+        self.cart.clear(self.user.id)
+        self.cart.add(self.user.id,AddItem(dish_id=dish_id))
+        result=self.chat("clear",prompt)
+        self.assertIn("cart has changed",result.text)
+        self.assertTrue(result.cart.items)
+        self.assertIsNone(result.order)
+
     def test_named_restaurant_with_injected_description_keeps_safe_boundary(self):
         restaurant=self.catalogue.restaurants["R023"]
         user=self.account(city=restaurant.city,diet="veg",allergens=["peanut"])
