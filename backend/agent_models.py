@@ -11,7 +11,7 @@ class ChatRequest(BaseModel):
 
 class Plan(BaseModel):
     model_config=ConfigDict(extra="forbid")
-    action: Literal["order","search","quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual","clarify"]
+    action: Literal["order","search","quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual","clarify","meal_suggestion"]
     query: str|None=Field(default=None,max_length=160)
     cuisine: str|None=Field(default=None,max_length=80)
     quantity: int=Field(default=1,strict=True,ge=1,le=100)
