@@ -8,6 +8,7 @@ class ChatRequest(BaseModel):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     message: str=Field(min_length=1,max_length=2000)
     conversation_id: str|None=Field(default=None,max_length=64)
+    selection_id: str|None=Field(default=None,pattern=r"^[a-f0-9]{32}$")
 
 class Plan(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -36,6 +37,17 @@ class ProviderUsage(BaseModel):
     output_tokens: int=0
     usage_complete: bool=True
 
+class DishChoice(BaseModel):
+    selection_id: str
+    dish_id: str
+    name: str
+    restaurant: str
+    price: int
+    quantity: int
+    eta_minutes: int
+    veg_type: Literal["veg","egg","nonveg"]
+
+
 class ChatReply(BaseModel):
     conversation_id: str
     text: str
@@ -47,6 +59,7 @@ class ChatReply(BaseModel):
     mode: Literal["deterministic","llm"]="deterministic"
     planner_status: str="not_configured"
     provider_usage: ProviderUsage=Field(default_factory=ProviderUsage)
+    suggestions: list[DishChoice]=Field(default_factory=list)
 
 
 class ChatMessage(BaseModel):
@@ -59,3 +72,4 @@ class ChatHistory(BaseModel):
     confirmation_stage: int|None=None
     cart: CartView
     last_order: OrderReceipt|None=None
+    suggestions: list[DishChoice]=Field(default_factory=list)
