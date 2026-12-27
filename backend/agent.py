@@ -80,7 +80,9 @@ class GenieAgent:
                         text=cart_after_edit()
                 elif affirmation(request.message):
                     if not pending:
-                        text="There is no active order preview. What would you like to order?"
+                        cart=tool("view_cart")
+                        text=("There is no active order preview. Your cart is still available. Select Review order or type checkout to see a fresh preview, then confirm."
+                              if cart.items else "There is no active order preview. What would you like to order?")
                     else:
                         result=tool("place_order",pending["confirmation_id"])
                         if result.status=="ADDITIONAL_CONFIRMATION_REQUIRED":
@@ -174,7 +176,7 @@ class GenieAgent:
     def _preview_text(cart,high):
         lines=", ".join(f"{i.quantity} x {i.dish.name}" for i in cart.items)
         extra=" A second confirmation will be required because the total exceeds INR 2,000." if high else ""
-        return f"Cart preview: {lines}. Total INR {cart.total}; ETA about {cart.eta_minutes} minutes. Reply yes to confirm or no to decline."+extra
+        return f"Cart preview: {lines}. Total INR {cart.total}; ETA about {cart.eta_minutes} minutes. Reply yes or confirm the order, or say no to decline."+extra
 
     def _execute(self,plan,state,tool,user,cart_after_edit):
         order=None
