@@ -155,7 +155,7 @@ Five positive tasks remain failed: case 5 requests a high-value challenge despit
 
 ### Preference memory
 
-After a simulated order is DELIVERED, ask `my usual` to see a suggestion from completed orders, or `order my usual` to preview one portion. Genie ranks dishes by frequency and recency across up to 100 recent orders. Current profile, availability and budget are checked again; cancelled or incomplete orders are excluded. The feature does not send order history to an LLM or automatically place an order.
+After a simulated order is DELIVERED, ask `my usual` to see a suggestion from completed orders, or `order my usual` to preview one portion. Genie ranks dishes by frequency and recency across up to 100 recent orders. Current profile, availability and budget are checked again; cancelled or incomplete orders are excluded. If the bag already contains items, Genie asks whether to review or clear it. In that conversation, reply `review` to preview the existing cart or `clear` to clear the exact cart revision, then say `order my usual` again. The choice expires after five minutes; an unrelated bare `clear` or a changed cart cannot silently delete food. The feature does not send order history to an LLM or automatically place an order.
 
 ### Live chat tracking (G3)
 
