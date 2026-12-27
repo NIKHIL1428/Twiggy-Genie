@@ -18,7 +18,9 @@ COPY backend/ ./backend/
 COPY frontend/ ./frontend/
 COPY ["DATA SETS/twiggy_genie_v1/restaurants.json", "DATA SETS/twiggy_genie_v1/dishes.json", "./DATA SETS/twiggy_genie_v1/"]
 
-USER twiggy
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD python -c "import urllib.request,os; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8000')+'/health',timeout=3).close()"
-CMD ["sh","-c","exec python -m uvicorn backend.asgi:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+# Railway mounts /data after the image is built, so initialize its owner at runtime.
+# Drop all elevated privileges before starting the application (PID 1).
+COPY scripts/container_start.py /app/container_start.py
+CMD ["python","/app/container_start.py"]
