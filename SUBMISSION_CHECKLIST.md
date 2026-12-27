@@ -4,10 +4,11 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 
 - [ ] Repository is public and was created after the brief unlocked. Verify the creation timestamp against the official unlock time; currently private.
 - [x] Full reachable-history and current-checkout secret audit passed on commit c484a6f525af44aba2744894fc079ddb0f707574 (run 52028628051): 83 commits, 222 unique blobs, zero custom and Gitleaks findings.
-- [ ] Recheck the audit on the final release commit and review redistribution/metadata permissions before making the repo public.
+- [x] Repeat reachable-history and checkout audit passed on commit c93ec74c24f034ee358d8655fcccbc2c3ede1045 (run 52036898360): 95 reachable commits, 253 unique blobs, zero custom findings and zero Gitleaks git/dir findings; tests and container jobs also passed.
+- [ ] Recheck the final release revision after documentation updates and review redistribution/metadata permissions before making the repo public.
 - [x] GitHub Actions run 52027963940 passed: image build, HTTP deployment/MCP/order/group checks, SQLite restart persistence (2026-12-27).
 - [x] Public Railway URL and health, fresh demo sign-in, and unconfirmed cart preview verified: https://twiggy-genie-production-3d654f98.up.railway.app/.
-- [ ] Independently verify the live link and end-to-end user flow in an incognito window.
+- [x] Owner confirmed the public live link loads and Try Demo works in an incognito window on 2026-12-27. Full checkout/tracking in incognito was not exercised; hosted automated smoke tests cover the order flow.
 - [ ] Verify ingress-level abuse controls and monitor the provider Free Plan quota; persistent application-side attempt caps are enabled on Railway.
 - [x] README.md includes setup, .env.example, tested demo sign-in/signup method, feature status and an AI usage log.
 - [x] ARCHITECTURE.md includes system diagram, data model and trade-offs.
