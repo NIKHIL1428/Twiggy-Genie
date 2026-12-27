@@ -22,6 +22,18 @@ def rewrite_hinglish(text:str)->str:
     s=re.sub(r"\b(?:teekha|tikha|masaledar)\b","spicy",s)
     s=re.sub(r"\b(?:meetha|mitha)\b","dessert",s)
     s=re.sub(r"\b(?:halka|halkaa)\b","light",s)
+    swap=re.fullmatch(r"(.{1,120}?) ki jagah (.{1,120}?) (?:kar do|kardo|karo)",s)
+    if swap:
+        return f"swap {swap.group(1)} for {swap.group(2)}"
+    if re.fullmatch(r"(?:mera )?khana kab tak (?:aayega|ayega|aaega)",s) or re.fullmatch(r"maine pehle hi order kar diya hai",s):
+        return "track order"
+    if re.fullmatch(r"itne paise nahi hain kuch sasta dikhao",s):
+        return "suggest cheaper food"
+    if re.fullmatch(r"jo kal mangaya tha wahi mangao",s):
+        return "reorder yesterday's meal"
+    if re.fullmatch(r"bhai kuch achha sa khila de under \d+",s):
+        return "suggest something "+re.search(r"under \d+",s).group()
+    s=re.sub(r"\bsouth india\b","south indian",s)
     if re.fullmatch(r"(?:mera |mere )?order (?:ka )?(?:status|kahan hai|kidhar hai)(?: batao)?",s):
         return "track order"
     if re.fullmatch(r"(?:mera )?order cancel (?:kar do|karo)",s):

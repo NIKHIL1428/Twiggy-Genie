@@ -401,3 +401,89 @@ class AgentTests(unittest.TestCase):
             self.assertFalse(reply.cart.items)
             self.assertFalse(reply.confirmation_required)
             self.assertEqual(reply.provider_usage.attempts,0)
+
+    def test_qa_hinglish_named_swap_is_atomic_and_requires_new_preview(self):
+        user=self.account(diet="veg",allergens=["peanut"],budget=2000)
+        first=self.chat("order paneer",user=user)
+        self.assertIn("paneer",first.cart.items[0].dish.name.lower())
+        swap=self.chat("Paneer ki jagah dosa kar do",first,user)
+        self.assertEqual(len(swap.cart.items),1)
+        self.assertIn("dosa",swap.cart.items[0].dish.name.lower())
+        self.assertEqual(swap.cart.items[0].quantity,1)
+        self.assertTrue(swap.confirmation_required)
+        self.assertIsNone(swap.order)
+        self.assertNotIn("peanut",swap.cart.items[0].dish.allergens)
+        self.assertFalse(self.facade.list_orders(user).orders)
+
+    def test_qa_mild_edit_replaces_instead_of_adding(self):
+        user=self.account(diet="veg",budget=2000)
+        first=self.chat("order spicy dosa",user=user)
+        self.assertIn("dosa",first.cart.items[0].dish.name.lower())
+        swapped=self.chat("Actually, make it less spicy",first,user)
+        self.assertEqual(len(swapped.cart.items),1)
+        self.assertLess(swapped.cart.items[0].dish.spice_level,first.cart.items[0].dish.spice_level)
+        self.assertTrue(swapped.confirmation_required)
+        self.assertIsNone(swapped.order)
+
+    def test_qa_browse_followups_never_add_food(self):
+        user=self.account(diet="veg",budget=2000)
+        first=self.chat("Suggest pizza",user=user)
+        chinese=self.chat("Actually Chinese",first,user)
+        self.assertTrue(chinese.suggestions)
+        budget=self.chat("Under 250",chinese,user)
+        self.assertTrue(budget.suggestions)
+        for reply in (first,chinese,budget):
+            self.assertFalse(reply.cart.items)
+            self.assertIsNone(reply.order)
+        self.assertTrue(all(x.price<=250 for x in budget.suggestions))
+        a=self.chat("Suggest food under 200",user=user)
+        b=self.chat("Something from South India",a,user)
+        self.assertFalse(b.cart.items)
+        self.assertTrue(all(x.price<=200 for x in b.suggestions))
+
+    def test_qa_ambiguous_suggestion_preserves_choices(self):
+        first=self.chat("Suggest something for dinner")
+        choice=first.suggestions[0]
+        unclear=self.chat("That one",first)
+        self.assertFalse(unclear.cart.items)
+        self.assertEqual(first.suggestions,unclear.suggestions)
+        selected=self.chat("Actually the first one",unclear)
+        self.assertEqual(selected.cart.items[0].dish.id,choice.dish_id)
+        self.assertTrue(selected.confirmation_required)
+        self.assertIsNone(selected.order)
+
+    def test_qa_relative_quantity_and_total(self):
+        user=self.account(diet="veg",budget=2000)
+        a=self.chat("Order dosa",user=user)
+        b=self.chat("Add two more",a,user)
+        c=self.chat("Remove one",b,user)
+        d=self.chat("How much is the total?",c,user)
+        self.assertEqual([x.cart.items[0].quantity for x in (a,b,c,d)],[1,3,2,2])
+        self.assertEqual(c.cart,d.cart)
+        self.assertIn(str(c.cart.total),d.text)
+        self.assertIsNone(d.order)
+        self.assertTrue(all(x.cart.items[0].dish.id==a.cart.items[0].dish.id for x in (b,c,d)))
+
+    def test_qa_tracking_colloquial_and_hinglish_without_provider(self):
+        placed=self.chat("yes",self.chat("order something spicy under 300"))
+        for message in ("Where is my food?","How much time will it take?","Mera khana kab tak aayega?","Maine pehle hi order kar diya hai"):
+            reply=self.chat(message)
+            self.assertEqual(reply.order.order_id,placed.order.order_id)
+            self.assertFalse(reply.cart.items)
+            self.assertEqual(reply.provider_usage.attempts,0)
+
+    def test_qa_provider_cannot_turn_browsing_into_cart_add(self):
+        import json
+        from backend.llm_planner import CompatiblePlanner
+        calls=[]
+        def fake(_):
+            calls.append(1)
+            return {"choices":[{"message":{"content":json.dumps({"action":"order","query":"dosa"})}}]}
+        self.agent.planner=CompatiblePlanner(self.agent.planner,"https://example.invalid/v1","test-model","fake-local-test-key",fake)
+        a=self.chat("Suggest dosa")
+        self.assertFalse(a.cart.items)
+        self.assertTrue(a.suggestions)
+        b=self.chat("Actually Chinese",a)
+        self.assertFalse(b.cart.items)
+        self.assertEqual(b.provider_usage.attempts,0)
+        self.assertEqual(len(calls),1)

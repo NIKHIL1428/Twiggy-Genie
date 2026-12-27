@@ -4,7 +4,7 @@ import time
 import uuid
 import re
 from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
-from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS,explicit_edit_request,tracking_intent
+from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS,explicit_edit_request,tracking_intent,intent_text,browse_intent,relative_quantity,total_intent
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
@@ -34,16 +34,20 @@ class GenieAgent:
             usual_choice=state.pop("usual_cart_choice",None)
             usual_offer=state.pop("usual_offer",None)
             edit_choice=state.pop("edit_choice",None)
+            browse_context=state.pop("browse_context",None)
+            browse=browse_intent(request.message)
+            intent=intent_text(request.message)
+            delta=relative_quantity(request.message)
             usual_order_request="?" not in request.message and normalized(request.message) in ("order it","order this","add it","add this","order that","add that")
             quantity_match=re.fullmatch(r"(?:make it |order )?([0-9]{1,6}|"+"|".join(NUMBER_WORDS)+r")(?: portions?| servings?| please)?",normalized(request.message)) if "?" not in request.message else None
             # A spoken/typed option number is as explicit as clicking a server-issued choice.
             choice_number=None
             if "?" not in request.message:
-                match=re.fullmatch(r"(?:option|choice|number|select option|add option)\s+([1-9]|one|two|three)",normalized(request.message))
+                match=re.fullmatch(r"(?:option|choice|number|select option|add option)\s+([1-9]|one|two|three)",intent)
                 if match:
                     choice_number=parse_number(match.group(1))
                 else:
-                    ordinal=re.fullmatch(r"(?:the )?(first|second|third)(?: one| option)?",normalized(request.message))
+                    ordinal=re.fullmatch(r"(?:the )?(first|second|third)(?: one| option)?",intent)
                     if ordinal:
                         choice_number={"first":1,"second":2,"third":3}[ordinal.group(1)]
             trace=[]
@@ -99,6 +103,17 @@ class GenieAgent:
                         req=Requirements.model_validate(choices["requirements"])
                         tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req),cart.revision)
                         text=cart_after_edit()
+                elif choices and intent in ("that one","this one","that","this","it","add it","order it"):
+                    state.pop("pending",None)
+                    planner_status="not_needed"
+                    cart=tool("view_cart")
+                    if choices["expires_at"]>time.time() and choices["cart_revision"]==cart.revision:
+                        state["choices"]=choices
+                        if browse_context:
+                            state["browse_context"]=browse_context
+                        text="Which suggestion do you mean? Choose option 1, 2 or 3. Nothing has been added to your cart."
+                    else:
+                        text="Those suggestions expired. Ask for fresh suggestions."
                 elif (lookup:=tracking_intent(request.message)) is not None:
                     # A status lookup never becomes a food order or cart edit, even
                     # when another conversational prompt is outstanding.
@@ -166,6 +181,25 @@ class GenieAgent:
                     state.pop("pending",None)
                     state.pop("clarification_requirements",None)
                     text="Okay, no order placed. Your cart remains available."
+                elif total_intent(request.message):
+                    planner_status="not_needed"
+                    text,order=self._execute(Plan(action="view"),state,tool,user,cart_after_edit)
+                elif delta is not None:
+                    state.pop("pending",None)
+                    planner_status="not_needed"
+                    cart=tool("view_cart")
+                    if len(cart.items)!=1:
+                        text="Which dish should I change? Name the dish and its desired quantity. Nothing was changed."
+                    elif delta==0 or not 0<=cart.items[0].quantity+delta<=100:
+                        text="Choose a quantity between 0 and 100. Nothing was changed."
+                    else:
+                        line=cart.items[0]
+                        quantity=line.quantity+delta
+                        if quantity==0:
+                            tool("remove_from_cart",line.dish.id,cart.revision)
+                        else:
+                            tool("set_cart_quantity",line.dish.id,quantity,cart.revision,Requirements())
+                        text=cart_after_edit()
                 elif edit_choice and normalized(request.message)=="cancel edit":
                     state.pop("pending",None)
                     planner_status="not_needed"
@@ -185,7 +219,25 @@ class GenieAgent:
                 else:
                     # Never interpret mixed or ambiguous messages as confirmation.
                     state.pop("pending",None)
-                    if hasattr(self.planner,"plan_with_telemetry"):
+                    rules=getattr(self.planner,"rules",self.planner)
+                    contextual_browse=False
+                    if browse_context and not re.search(r"\b(?:order|add|get me|buy|checkout|clear|cancel|remove|swap|replace|make|change|set)\b",intent):
+                        candidate=rules.plan(request.message)
+                        if candidate.action in ("search","order","clarify") and (candidate.query or candidate.cuisine or candidate.requirements!=Requirements() or candidate.min_spice is not None or candidate.max_spice is not None):
+                            prior=Plan.model_validate(browse_context)
+                            if not candidate.query and not candidate.cuisine:
+                                candidate=candidate.model_copy(update={"query":prior.query,"cuisine":prior.cuisine})
+                            if candidate.min_spice is None and candidate.max_spice is None:
+                                candidate=candidate.model_copy(update={"min_spice":prior.min_spice,"max_spice":prior.max_spice})
+                            plan=self._merge_clarification(candidate.model_copy(update={"action":"search"}),prior.requirements)
+                            contextual_browse=True
+                            planner_status="not_needed"
+                    if contextual_browse:
+                        pass
+                    elif intent in ("reorder yesterday's meal","suggest cheaper food"):
+                        plan=rules.plan(request.message)
+                        planner_status="not_needed"
+                    elif hasattr(self.planner,"plan_with_telemetry"):
                         plan,mode,planner_status,provider_usage=self.planner.plan_with_telemetry(request.message,state.get("messages",[]),user.profile,actor_id=user.id)
                     elif hasattr(self.planner,"plan_with_diagnostics"):
                         plan,mode,planner_status=self.planner.plan_with_diagnostics(request.message,state.get("messages",[]),user.profile)
@@ -194,16 +246,22 @@ class GenieAgent:
                         planner_status="provider_ok" if mode=="llm" else "fallback"
                     else:
                         plan=self.planner.plan(request.message)
+                    if browse and plan.action=="order":
+                        plan=plan.model_copy(update={"action":"search"})
                     if plan.action=="clarify":
                         previous=state.get("clarification_requirements")
                         if previous:
                             plan=self._merge_clarification(plan,Requirements.model_validate(previous))
                         state["clarification_requirements"]=plan.requirements.model_dump(mode="json")
+                        if browse or contextual_browse:
+                            state["browse_context"]=plan.model_dump(mode="json")
                         text=plan.question or "What type of food would you like?"
                     else:
                         saved=state.pop("clarification_requirements",None)
                         if saved and plan.action in ("order","search","meal_suggestion","weather_suggestion"):
                             plan=self._merge_clarification(plan,Requirements.model_validate(saved))
+                        if (browse or contextual_browse) and plan.action=="search":
+                            state["browse_context"]=plan.model_dump(mode="json")
                         text,order=self._execute(plan,state,tool,user,cart_after_edit)
             except CartError as exc:
                 state.pop("pending",None)
@@ -365,6 +423,21 @@ class GenieAgent:
                     if exc.code=="cart_changed":
                         raise
                     continue
+            # A named replacement may switch restaurants only when replacing
+            # the sole cart line. The existing atomic swap validates the entire
+            # resulting cart, including its original constraints and revision.
+            if plan.replacement_query and len(cart.items)==1:
+                rows=tool("search_restaurants",SearchFilters(query=plan.replacement_query,limit=100)).restaurants
+                candidates=self._dish_matches([item.dish for row in rows for item in row.suggested_dishes
+                    if item.dish.restaurant_id!=original.restaurant_id and (plan.max_spice is None or item.dish.spice_level<original.spice_level and item.dish.spice_level<=plan.max_spice)],plan.replacement_query)
+                for replacement in candidates:
+                    try:
+                        tool("swap_cart_item",SwapItem(from_dish_id=original.id,to_dish_id=replacement.id,requirements=plan.requirements),cart.revision)
+                        restaurant=self.facade.catalogue.catalogue.restaurants[replacement.restaurant_id]
+                        return f"Swapped to {replacement.name} from {restaurant.name}. "+cart_after_edit(),None
+                    except CartError as exc:
+                        if exc.code=="cart_changed":
+                            raise
             return "I found no matching replacement that meets your cart constraints. Your cart is unchanged. Would you like to try another dish?",None
         meal=None
         weather_requested=plan.action=="weather_suggestion"
@@ -407,6 +480,11 @@ class GenieAgent:
         rows=tool("search_restaurants",filters).restaurants
         candidates=[(r.restaurant,item) for r in rows for item in r.suggested_dishes
                     if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
+        # A dish-name request must not auto-add unrelated food merely because a
+        # restaurant name contains that word (e.g. a dessert shop named Dosa Hub).
+        if plan.query and self._dish_matches(self.facade.catalogue.catalogue.dishes.values(),plan.query):
+            matching_ids={d.id for d in self._dish_matches([item.dish for _,item in candidates],plan.query)}
+            candidates=[pair for pair in candidates if pair[1].dish.id in matching_ids]
         alternative=False
         related=False
         if not candidates and (plan.query or plan.cuisine) and not meal:

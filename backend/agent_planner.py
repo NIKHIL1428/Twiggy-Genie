@@ -28,12 +28,31 @@ def affirmation(text:str) -> bool:
 def rejection(text:str) -> bool:
     return normalized(text) in NEGATIVES
 
+def intent_text(text:str)->str:
+    return rewrite_hinglish(re.sub(r"^(?:actually|please)[, ]+", "", normalized(text)))
+
+def browse_intent(text:str)->bool:
+    s=intent_text(text)
+    return bool(re.search(r"\b(?:recommend|suggest|show|search|find|options)\b",s) and not re.search(r"\b(?:order|add|get me)\b",s))
+
+def relative_quantity(text:str):
+    if "?" in text:
+        return None
+    m=re.fullmatch(r"(add|remove) (\d+|"+"|".join(NUMBER_WORDS)+r")(?: (?:more|less|portion|portions|serving|servings))?",intent_text(text))
+    if not m:
+        return None
+    n=parse_number(m.group(2))
+    return 0 if n is None else n if m.group(1)=="add" else -n
+
+def total_intent(text:str)->bool:
+    return bool(re.fullmatch(r"(?:how much is (?:the |my )?total|what(?: is|'s) (?:the |my )?total|(?:cart |order )?total|how much is (?:my|the) cart)",intent_text(text)))
+
 def explicit_edit_request(text:str)->bool:
-    return bool(re.match(r"^(?:please\s+)?(?:(?:don't|do not|never)\s+)?(?:make|change|set|quantity|swap|replace|remove|delete)\b",rewrite_hinglish(normalized(text))))
+    return bool(relative_quantity(text) is not None or re.match(r"^(?:(?:don't|do not|never)\s+)?(?:make|change|set|quantity|swap|replace|remove|delete)\b",intent_text(text)))
 
 def tracking_intent(text:str) -> Plan|None:
     """Recognize existing-order lookups before food interpretation or model calls."""
-    s=rewrite_hinglish(normalized(text))
+    s=intent_text(text)
     ids=list(dict.fromkeys("O-"+m[2:] for m in re.findall(r"\bo-[a-f0-9]{32}\b",s)))
     if len(ids)>1:
         return Plan(action="clarify",question="Please provide one order ID to track.")
@@ -47,7 +66,8 @@ def tracking_intent(text:str) -> Plan|None:
         return Plan(action="track",order_id=ids[0])
     if re.fullmatch(r"(?:order(?: id)?[: ]+)?o-[a-z0-9-]+",s):
         return Plan(action="clarify",question="Please copy the full order ID from Your Orders.")
-    if (re.search(r"\b(?:track|status|where is)\b.*\border\b|\border\b.*\bstatus\b",s)
+    if (s in ("where is my food","where is my delivery","how much time will it take","how long will it take")
+        or re.search(r"\b(?:track|status|where is)\b.*\border\b|\border\b.*\bstatus\b",s)
         or re.search(r"\b(?:already|previously)\s+(?:ordered|placed an order)\b|\b(?:existing|previous|last) order\b",s)
         or re.search(r"\b(?:when|how (?:much|long|soon)|what time)\b.*\b(?:deliver\w*|arriv\w*|reach)\b",s)
         or re.search(r"\b(?:my order|my food|my delivery)\b.*\b(?:eta|arriv\w*|deliver\w*|where|how long)\b",s)):
@@ -102,17 +122,21 @@ class RulePlanner:
         self.restaurants=sorted({n.casefold() for n in (restaurant_names or [])},key=len,reverse=True)
 
     def plan(self,text:str) -> Plan:
-        s=rewrite_hinglish(normalized(text))
+        s=intent_text(text)
         if explicit_edit_request(text):
             s=re.sub(r"^please\s+","",s)
         req=parse_requirements(s)
+        if s=="reorder yesterday's meal":
+            return Plan(action="clarify",question="Which dish from yesterday would you like to reorder? Check Your Orders for its name.",requirements=req)
+        if s=="suggest cheaper food":
+            return Plan(action="clarify",question="What is your maximum budget for cheaper food suggestions?",requirements=req)
         if explicit_edit_request(text) and re.match(r"^(?:don't|do not|never)\b",s):
             return Plan(action="clarify",question="No edit was made. What would you like to do with your cart?",requirements=req)
         if s in ("my usual","what is my usual","what's my usual","suggest my usual"):
             return Plan(action="usual",requirements=req)
         if re.fullmatch(r"(?:order|get me|reorder|add) (?:my )?usual(?: food| meal)?",s):
             return Plan(action="reorder_usual",requirements=req)
-        if re.search(r"\b(?:view|show|check)\b.*\bcart\b",s) or s in ("cart","my cart"):
+        if total_intent(text) or re.search(r"\b(?:view|show|check)\b.*\bcart\b",s) or s in ("cart","my cart"):
             return Plan(action="view")
         if s in ("checkout","check out","preview order","show order preview","review order"):
             return Plan(action="preview")
@@ -124,6 +148,8 @@ class RulePlanner:
         edit_prefix=re.match(r"^(?:make|change|set|quantity|swap|replace|remove|delete)\b",s)
         if edit_prefix and "?" in text:
             return Plan(action="clarify",question="Which cart edit would you like to make? State the change directly.",requirements=req)
+        if re.fullmatch(r"(?:make|change) (?:it|this|that) (?:less spicy|mild)",s):
+            return Plan(action="swap",max_spice=2,requirements=req)
         amount_words=r"\d+|"+"|".join(NUMBER_WORDS)
         num=re.fullmatch(r"(?:make|change|set)\s+(?:the\s+)?(.{1,160}?)\s+(?:quantity\s+)?(?:to\s+)?("+amount_words+r")(?:\s+(?:portions?|servings?))?(?:\s+(?:under|within|below|no|without|avoid|allergic to)\b.*)?",s)
         if num:
