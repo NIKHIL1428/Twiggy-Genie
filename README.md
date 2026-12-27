@@ -333,15 +333,10 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 
 ## AI usage log
 
-| AI-assisted area | What the owner verified / reviewed |
-| --- | --- |
-| Requirements, architecture and code | ChatGPT/Codex helped plan and implement FastAPI/SQLite, shared commerce and MCP tools, typed LLM intent planning, state machine, safeguards, simulations and tests. |
-| Frontend | ChatGPT/Codex integrated the supplied Figma design, responsive UI, conversation restore, clickable suggestions, voice/group interfaces and dark-theme contrast. Owner supplied screenshots and reported browser issues; fixes were regression-tested. |
-| Independent QA | Antigravity was used for a read-only audit; ChatGPT/Codex reviewed its findings, implemented targeted fixes, and reran local regression tests and offline evaluation. |
-| Evaluation | ChatGPT/Codex wrote deterministic/live evaluation harnesses and helped analyse failures. Owner ran actual Groq tests; recorded official results and limitations are preserved in `evals/`. No hidden-test scores are claimed. |
-| Deployment/security | ChatGPT/Codex helped configure Railway, persistent storage, MCP authentication, quota and ingress guards, smoke tests and CI auditing. Owner entered provider key privately, connected MCP Inspector, ran hosted tests and redeployed for persistence verification. |
-| Documentation | AI assisted with README, architecture, deployment, security and submission checklist. Owner-provided command results and independently inspected CI records are distinguished from pending checks. |
+- **Manual work:** Project direction and design feedback, Groq and Railway account configuration, MCP Inspector testing, hosted smoke/adversarial tests, deployment and persistence verification, and browser/mobile/voice testing.
+- **AI assistance:** ChatGPT/Codex assisted with architecture, backend and frontend implementation, debugging, test/evaluation automation, deployment/security configuration and documentation. Antigravity provided an independent read-only QA audit.
+- **Runtime AI:** Optional Groq GPT-OSS 20B generates validated intent plans; authorization and consent are enforced in code.
 
-The runtime optional model is Groq GPT-OSS 20B; it produces validated plans, not authorization. The owner is responsible for reviewing the code, explaining design decisions, checking the submission terms/redistribution permissions and choosing when to publish. No real provider keys, credentials, fabricated eval scores or fabricated deployment links are included in these logs.
+Reported results distinguish manual, automated and provider-backed verification. No real credentials are included. The owner remains responsible for code review, walkthrough and submission terms.
 
 See [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) for final readiness gates.
