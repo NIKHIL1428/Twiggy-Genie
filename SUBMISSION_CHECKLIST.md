@@ -9,13 +9,15 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [x] Public Railway URL and health, fresh demo sign-in, and unconfirmed cart preview verified: https://twiggy-genie-production-3d654f98.up.railway.app/.
 - [ ] Independently verify the live link and end-to-end user flow in an incognito window.
 - [ ] Verify ingress-level abuse controls and monitor the provider Free Plan quota; persistent application-side attempt caps are enabled on Railway.
-- [ ] README.md includes setup, .env.example, tested logins, feature status and an accurate AI usage log.
-- [ ] ARCHITECTURE.md includes system diagram, data model and trade-offs.
-- [ ] Required endpoints and tool names kept exactly: POST /api/eval/token, /mcp; search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.
+- [x] README.md includes setup, .env.example, tested demo sign-in/signup method, feature status and an AI usage log.
+- [x] ARCHITECTURE.md includes system diagram, data model and trade-offs.
+- [x] Required endpoints and tool names kept exactly: POST /api/eval/token, /mcp; search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.
 - [x] Owner-run local Streamable HTTP smoke test: bearer protection, exact required names, typed schemas and all eight calls passed on 2026-12-27.
+- [x] Owner-run hosted deployment, MCP, order SSE and group HTTP smoke suite passed on 2026-12-27.
+- [x] Redesigned release CI run 52033850708 passed tests, container and secret-audit jobs; 133 local automated tests passed.
 - [ ] Verify a real external MCP client (Inspector, Claude Desktop or Cursor) on the final deployment.
 - [x] All 40 official sample intents evaluated through the deterministic agent and tools in process; actual results, failures, latency, costs and limitations documented.
-- [x] Owner confirmed local browser ordering works (full deployed ordering and mobile checks remain pending).
+- [x] Owner confirmed local browser ordering works; redesigned public desktop and 390px mobile viewport, valid Groq preview and bag controls verified. Real device verification remains pending.
 - [x] Owner-run HTTP order SSE smoke test: bearer protection, cross-user denial, cancellation update and terminal event passed on 2026-12-27.
 - [ ] Verify voice input, manual read aloud and live tracking card on a real browser/device.
 - [x] Owner-run real HTTP group smoke test passed on 2026-12-27: membership, shared contributions, host-only transfer and consent boundary.

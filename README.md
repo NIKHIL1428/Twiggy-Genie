@@ -8,9 +8,9 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
-- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote MCP wire verification remain pending.
+- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. The owner also verified the deployed wire-level MCP contract. External graphical Inspector/Claude/Cursor verification remains pending.
 - **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; owner-run live Groq smoke test passed on 2026-12-27. Preference memory from delivered orders, chat order tracking and common Roman-Hindi ordering phrases are implemented.
-- **M5–M6:** backend guardrails implemented; official 40-intent local and live-provider evaluations completed; external-client and final hosted regression verification remain pending.
+- **M5–M6:** backend guardrails implemented; official 40-intent local and live-provider evaluations completed; the hosted smoke suite passed; external graphical client verification remains pending.
 
 ## Run locally
 
@@ -64,7 +64,7 @@ For a repeatable HTTP contract check against the running simulator, run `python 
 ```text
 PASS: bearer protection, exact required tool names, typed schemas and all eight MCP calls
 ```
-SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were also verified without network sockets. External MCP Inspector/Claude/Cursor and hosted MCP wire verification are still pending.
+SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were also verified without network sockets. Hosted MCP wire verification passed; graphical Inspector/Claude/Cursor verification remains pending.
 
 ## Search and menus
 
@@ -126,7 +126,7 @@ Visit the root URL and select **Try demo** for a fresh evaluation account, or cr
 
 The web app uses POST /api/genie/chat/stream with the same chat payload and bearer authorization. SSE event names are start, tool, delta, done and error. Tool events are emitted as operations run; answer deltas are chunks of the validated final answer, not provider token streaming. GET /api/genie/conversations/{conversation_id} restores bounded user-owned messages, cart and active confirmation stage. Tokens and active conversation IDs are held in sessionStorage; logout revokes the token. A disconnected stream may have completed a mutation, so inspect cart or orders rather than automatically resending checkout.
 
-The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; the public desktop browser demo sign-in and constrained cart preview passed on 2026-12-27. Mobile and full hosted order-flow verification remain pending.
+The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; the public desktop browser demo sign-in and constrained cart preview passed on 2026-12-27. The redesigned desktop and 390px mobile viewport were checked; all four hosted smoke scripts passed. Full real-device and incognito testing remain pending.
 
 ## Official intent evaluation (M6)
 
@@ -239,6 +239,19 @@ python -m scripts.evaluate_live --output evals/live_groq.json
 
 This runs the same 40 official intents against the real HTTP API with fresh evaluation accounts and simulated checkout. It is a hybrid-mode benchmark: number of first-turn valid LLM plans, intentionally deterministic turns and fallback turns are reported separately. The score uses the same safety checks as the deterministic evaluator; transport failures are marked incomplete rather than implying zero violations. It also records actual provider-reported input/output token counts and estimates token cost at the standard non-cached published GPT-OSS 20B rates (USD 0.17 input / 0.36 output per million tokens, [model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b), checked 2026-12-27). This is an estimate, not a billed total; incomplete response usage or an unpriced model makes the overall cost unknown. Default 15-second pacing reduces bursts; after a provider 429 the runner waits 60 seconds before the next independent case, never replaying checkout. Latency includes the actual HTTP requests, not the pacing delay. The report contains synthetic profiles' task results and no API keys. The first owner-run benchmark is preserved in [evals/live_groq_initial.json](evals/live_groq_initial.json). The optimized rerun is preserved in [evals/live_groq.json](evals/live_groq.json).
 
+### Hosted verification (2026-12-27)
+
+The owner ran all four smoke scripts against the public Railway URL after the Figma redesign. All passed:
+
+```text
+PASS: health, public web assets, fresh signup/login, isolated eval account and revoked tokens
+PASS: bearer protection, exact required tool names, typed schemas and all eight MCP calls
+PASS: authenticated order SSE, cross-user denial, cancellation update and terminal event
+PASS: group membership, shared contributions, host-only transfer and consent boundary
+```
+
+The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, ₹184 cart preview without placement, recent-conversation restoration and mobile bag. These checks are not a substitute for real-device microphone testing, independent incognito verification or a graphical external MCP client. Final redesigned release CI [run 52033850708](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52033850708) passed all three jobs (tests, container and secret audit). 126 Python and 7 JavaScript tests passed locally.
+
 ## Tests
 
 ```powershell
@@ -252,7 +265,7 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 ## AI usage log
 
 - ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
-- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider and owner-run live Groq smoke test) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remaining hosted regression tests remain pending. ChatGPT/Codex also helped deploy Railway, fix managed-volume startup and public port configuration, and verify the actual hosted health, demo login and valid-model cart preview; the owner entered the secret directly in Railway. The official 40-intent evaluation and preference memory were implemented and tested locally; no fabricated test scores or deployment links are included.
+- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider and owner-run live Groq smoke test) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; the owner's hosted HTTP smoke suite also passed; an external graphical MCP client and real-device testing remain pending. ChatGPT/Codex also helped deploy Railway, fix managed-volume startup and public port configuration, and verify the actual hosted health, demo login and valid-model cart preview; the owner entered the secret directly in Railway. The official 40-intent evaluation and preference memory were implemented and tested locally; no fabricated test scores or deployment links are included.
 - The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
 
 See SUBMISSION_CHECKLIST.md for final readiness gates.

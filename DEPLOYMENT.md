@@ -48,7 +48,20 @@ The GitHub Actions workflow runs Python and JavaScript tests, builds the contain
 - One replica, managed volume at `/data`, SQLite at `/data/twiggy.sqlite3`, HTTP healthcheck at `/health`, serverless idle sleep enabled.
 - Explicit `PORT=8000` and ingress target 8000 resolved the public routing mismatch. Dockerfile omits the unsupported Railway `VOLUME` instruction; the mounted directory is initialized at runtime, then all app privileges are dropped to UID/GID 10001.
 - The owner configured Groq privately; `LLM_QUOTA_ENABLED=1`. In a signed-out browser the fresh demo login worked, and a paneer request under ₹300 returned a ₹184 preview with the UI reporting **AI planner / Valid model plan**. No checkout confirmation was sent. This was one hosted model smoke test, not a new 40-case benchmark.
-- Host-level rate limiting, hosted state persistence across restart, independent incognito validation, full deployed smoke suite and external MCP client remain pending. Keep the provider free-tier and monitor the quotas; disable the secret if usage or abuse becomes a concern.
+- Host-level rate limiting, hosted state persistence across restart, independent incognito validation and a graphical external MCP client remain pending. Keep the provider free-tier and monitor the quotas; disable the secret if usage or abuse becomes a concern.
+
+### Hosted verification (2026-12-27)
+
+The owner ran all four smoke scripts against the public Railway URL after the Figma redesign. All passed:
+
+```text
+PASS: health, public web assets, fresh signup/login, isolated eval account and revoked tokens
+PASS: bearer protection, exact required tool names, typed schemas and all eight MCP calls
+PASS: authenticated order SSE, cross-user denial, cancellation update and terminal event
+PASS: group membership, shared contributions, host-only transfer and consent boundary
+```
+
+The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, ₹184 cart preview without placement, recent-conversation restoration and mobile bag. These checks are not a substitute for real-device microphone testing, independent incognito verification or a graphical external MCP client. Final redesigned release CI [run 52033850708](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52033850708) passed all three jobs (tests, container and secret audit). 126 Python and 7 JavaScript tests passed locally.
 
 ## Final release gate
 
