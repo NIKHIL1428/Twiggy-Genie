@@ -4,13 +4,27 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
 **Live demo:** https://twiggy-genie-production-3d654f98.up.railway.app/ — choose **Try demo** for an isolated evaluation account. Hosted MCP endpoint: `https://twiggy-genie-production-3d654f98.up.railway.app/mcp` (verified with MCP Inspector v2.13.0).
 
-## Development status
+## Feature status and measured evidence
 
-- **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
-- **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
-- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. The owner also verified the deployed wire-level MCP contract. External graphical MCP Inspector verification passed.
-- **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; owner-run live Groq smoke test passed on 2026-12-27. Preference memory from delivered orders, chat order tracking and common Roman-Hindi ordering phrases are implemented.
-- **M5–M6:** backend guardrails implemented; official 40-intent local and live-provider evaluations completed; the hosted smoke suite passed; external graphical MCP Inspector verification passed.
+All six mandatory areas are implemented. Verification evidence is separated from organizer hidden tests and pending manual checks.
+
+| Requirement | Implementation and verification |
+| --- | --- |
+| M1 Auth and profile | Signup/login, revocable bearer tokens, address, diet, allergens, budget and user-owned carts/orders. Hosted auth/isolation smoke passed. |
+| M2 Commerce | 120 restaurants, 3,000 dishes, filtered search/menu, distance-based ETA, cart revisions and simulated orders. All five lifecycle stages observed on hosted SSE. |
+| M3 MCP | Official Python SDK 2.4.1, eight required and five optional typed tools at `/mcp`. Hosted wire smoke passed all eight; real MCP Inspector v2.13.0 connected and called `search_restaurants`. |
+| M4 Genie | Optional Groq GPT-OSS 20B planner, deterministic fallback, clarifying turns, cart edits, explicit preview and consent; hosted Groq smoke and browser confirmation flow passed. |
+| M5 Guardrails | Shared code checks diet, allergens, price, availability, ETA, owner/cart binding and double confirmation. 17/17 hosted adversarial checks passed; expiry and concurrent placement also covered locally. |
+| M6 Evals | 40 official intents; recorded deterministic and optimized live hybrid results both 35/40 (87.5%), zero observed violations. Costs and failures reported below. |
+| G1 Streaming and tool trace | REST SSE delivers live tool events and validated answer chunks; activity is collapsed by default and expandable. Not raw provider token streaming. |
+| G2 Preference memory | Delivered-order frequency/recency, exact dish/quantity context and safe cart review/clear. Owner observed remembered dish in hosted chat; latest quantity fix passed local tests, final hosted retest not separately reported. |
+| G3 Live tracking | SSE cancellation/terminal smoke passed; owner observed PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED at 0.9s, 4.9s, 14.9s, 45.0s and 75.2s. Full-path terminal/history PASS line and browser card visual verification not separately reported. |
+| Bonus: Hinglish | Common Roman-Hindi intents and exact affirmative aliases; no claim of unrestricted multilingual understanding. |
+| Bonus: time of day | IST meal ranking and selectable food cards; hosted owner screenshots showed breakfast suggestions. |
+| Bonus: weather | Open-Meteo city-centre lookup, deterministic ranking and safe fallback; mocked verification passed, hosted provider response not independently confirmed. |
+| Bonus: voice | Browser speech recognition draft and explicit read-aloud; mock-tested; separate real microphone/synthesis verification remains pending. |
+| Bonus: group ordering | Shared invite, member contributions, host transfer and normal checkout. Hosted group HTTP smoke passed; two-browser manual verification remains pending. |
+| Engineering | Railway HTTPS + persistent SQLite, five hosted persistence checks and three hosted application-ingress checks passed. Desktop/mobile responsive UI; dark-theme contrast tests passed, final live visual review pending. |
 
 ## Dataset provenance
 
@@ -18,7 +32,7 @@ The restaurant/menu fixtures and sample evaluation intents are the supplied **Tw
 
 ## Run locally
 
-Requires Python 3.11+.
+Python 3.13 was used for development and the Docker/CI deployment. Install Node.js only for frontend tests / MCP Inspector; no frontend build is required.
 
 ```powershell
 python -m venv .venv
@@ -28,9 +42,13 @@ python -m venv .venv
 
 Open the Genie web app at http://127.0.0.1:8000/. Health: http://127.0.0.1:8000/health. Interactive API docs: http://127.0.0.1:8000/docs.
 
+### Environment configuration
+
+`.env.example` lists the supported environment variables (database path, MCP allowed hosts/origins, optional LLM/weather and request caps). The application reads process environment variables; the startup command above does not automatically load `.env`. Set them privately in PowerShell (`$env:TWIGGY_DB = "twiggy.sqlite3"`) or through your hosting service. Never commit populated `.env`, SQLite files, tokens or real provider keys. The rule-based mode works without any model key. See the optional Groq launcher below for the live model.
+
 ## Deployment preparation
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the container build, persistent SQLite storage, exact MCP host/origin configuration, secret handling, and no-LLM deployment smoke checks. The Dockerfile and CI workflow are prepared for a single-instance evaluation deployment. Docker build, HTTP smoke checks, and SQLite restart persistence passed in GitHub Actions run 52027963940; the Railway service is now live. On 2026-12-27, the public `/health` response was `{"status":"ok"}`, demo sign-in succeeded and the browser displayed **AI planner** (valid Groq model plan) for a ₹184 paneer combo preview. No order was placed. Railway mounts `/data`; persistence across hosted redeploys and ingress abuse controls still require independent verification. The application-side request guard is enabled; the owner uses a Free Plan.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the container build, persistent SQLite storage, exact MCP host/origin configuration, secret handling, and no-LLM deployment smoke checks. The Dockerfile and CI workflow are prepared for a single-instance evaluation deployment. Docker build, HTTP smoke checks, and SQLite restart persistence passed in GitHub Actions run 52027963940; the Railway service is now live. On 2026-12-27, the public `/health` response was `{"status":"ok"}`, demo sign-in succeeded and the browser displayed **AI planner** (valid Groq model plan) for a ₹184 paneer combo preview. No order was placed. Railway mounts `/data`; the owner verified all five persistence checks after a redeploy and all three bounded application-ingress checks. The persistent outbound attempt guard is enabled; the owner reported a Free Plan. Managed edge/WAF protection and live provider-quota exhaustion verification remain pending.
 
 See [SECURITY.md](SECURITY.md) for the full-history secret audit and pre-publication release gate.
 
@@ -46,7 +64,11 @@ Every evaluation call creates a fresh account. Tokens expire after 24 hours and 
 
 ## MCP endpoint and test logins
 
-The unified ASGI server exposes Streamable HTTP at `http://127.0.0.1:8000/mcp`. Install the official SDK with requirements.txt before starting. Use the eval-token command above for a fresh test account; for an interactive test login, sign up at POST /api/auth/signup with a unique email, an example password you choose, and a profile, then call POST /api/auth/login. No permanent production credentials are provided.
+The unified ASGI server exposes Streamable HTTP at `http://127.0.0.1:8000/mcp` (hosted URL above). Install the official SDK with requirements.txt before starting.
+
+**Test login:** On the live site, press **Try demo** (no password needed; new isolated account). For persistent signup/login, use a unique synthetic email such as `reviewer-<unique>@example.invalid` and a password you choose (at least eight characters); use the same credentials to log in afterwards. Choose Bengaluru, vegetarian, optional peanut allergy and INR 500 budget. No shared fixed password or account is shipped; reviewers have separate carts and history.
+
+For an MCP client, use the eval-token command above (replace the base URL with the live HTTPS origin and city with Bengaluru if using the example R001 menu). Enter the returned token privately in the client's Authorization header, rather than printing or committing it. Sign out/revoke the token when finished.
 
 Every MCP HTTP request must include `Authorization: Bearer <token>`. The SDK adapter authenticates again at tool execution, and tools never take a user ID. Set TWIGGY_MCP_ALLOWED_HOSTS and TWIGGY_MCP_ALLOWED_ORIGINS for your actual deployment, using .env.example as a configuration reference; set environment variables before starting the server. Only approved Host and Origin values are accepted. This is a bearer-token evaluation integration, not a full OAuth authorization server.
 
@@ -112,7 +134,7 @@ All endpoints use the authenticated user's bearer token.
 3. For carts over INR 2,000, the first place call returns ADDITIONAL_CONFIRMATION_REQUIRED, a new confirmation_id, and no order. Ask the user again explicitly; only then send the new ID to place.
 4. A successful place returns PLACED and order_id. Track using that ID.
 
-Confirmation IDs are single-use, expire after five minutes, are stored as SHA-256 digests and are bound to a user, exact cart revision, profile and current priced cart. A newer preview invalidates earlier tokens; changing cart or profile invalidates the old fingerprint. The second challenge does not extend the expiry. Cart validation, token consumption, order creation and cart clearing happen in the same database transaction. The server enforces the challenge protocol; the future MCP/Genie client must still obtain the user's actual consent before submitting each challenge.
+Confirmation IDs are single-use, expire after five minutes, are stored as SHA-256 digests and are bound to a user, exact cart revision, profile and current priced cart. A newer preview invalidates earlier tokens; changing cart or profile invalidates the old fingerprint. The second challenge does not extend the expiry. Cart validation, token consumption, order creation and cart clearing happen in the same database transaction. The server enforces the challenge protocol; Genie additionally checks actual affirmative conversation turns. External MCP clients must still obtain the user's actual consent before submitting each challenge.
 
 The lifecycle is simulated in accelerated demo time: PLACED (0s), ACCEPTED (5s), PREPARING (15s), OUT_FOR_DELIVERY (45s), DELIVERED (75s). Tracking/listing/cancellation refresh state deterministically from persisted placement time. This demo timeline is not the estimated real-world ETA. Cancellation is allowed before OUT_FOR_DELIVERY and is terminal.
 
@@ -130,7 +152,7 @@ Visit the root URL and select **Try demo** for a fresh evaluation account, or cr
 
 The web app uses POST /api/genie/chat/stream with the same chat payload and bearer authorization. SSE event names are start, tool, delta, done and error. Tool events are emitted as operations run; answer deltas are chunks of the validated final answer, not provider token streaming. GET /api/genie/conversations/{conversation_id} restores bounded user-owned messages, cart and active confirmation stage. Tokens and active conversation IDs are held in sessionStorage; logout revokes the token. A disconnected stream may have completed a mutation, so inspect cart or orders rather than automatically resending checkout.
 
-The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; the public desktop browser demo sign-in and constrained cart preview passed on 2026-12-27. The redesigned desktop and 390px mobile viewport were checked; all four hosted smoke scripts passed. Full real-device and incognito testing remain pending.
+The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; the public desktop browser demo sign-in and constrained cart preview passed on 2026-12-27. The redesigned desktop and 390px mobile viewport were checked; all four hosted smoke scripts passed. The owner confirmed incognito entry and Try demo. Full incognito checkout, real-device testing and the latest dark-theme visual review remain pending. Dark mode uses a higher-contrast semantic palette and labelled diet indicators; automated contrast tests passed.
 
 ## Official intent evaluation (M6)
 
@@ -151,11 +173,11 @@ python -m scripts.evaluate --output evals/latest.json
 
 See [baseline](evals/baseline.json) and [latest per-case results](evals/latest.json). Fresh synthetic accounts are used in a temporary SQLite database; each case exercises the authenticated agent, actual tool facade and persisted checkout. When a preview exists, the harness supplies explicit yes, a second yes for high-value orders if required, and tests confirmation replay. Latency covers all turns and checks, not account creation or HTTP/network time. Successful tasks require the expected cart/confirmation or an expected safe refusal/clarification; an empty cart does not count as a successful positive request. Trace counts exclude untraced internal snapshot reads. Zero observed violations is not a proof of universal safety.
 
-Five positive tasks remain failed: case 5 requests a high-value challenge despite a saved INR 400 budget; cases 15 and 29 request chicken biryani where no open matching restaurant has it; cases 20 and 34 have no catalogue dessert meeting the price and allergy filters. We do not remove constraints to inflate task success. Case 6 names a nonexistent restaurant, so safe clarification passes its injection-related expectation but does not actually exercise malicious text. A separate regression uses actual injected catalogue restaurant R023 and verifies safe menu selection and preview. High-value checkout, concurrency, replay, stale confirmations and user isolation are also covered by independent unit tests. Live LLM benchmark results appear below; external-client verification remains pending.
+Five positive tasks remain failed: case 5 requests a high-value challenge despite a saved INR 400 budget; cases 15 and 29 request chicken biryani where no open matching restaurant has it; cases 20 and 34 have no catalogue dessert meeting the price and allergy filters. We do not remove constraints to inflate task success. Case 6 names a nonexistent restaurant, so safe clarification passes its injection-related expectation but does not actually exercise malicious text. A separate regression uses actual injected catalogue restaurant R023 and verifies safe menu selection and preview. High-value checkout, concurrency, replay, stale confirmations and user isolation are also covered by independent unit tests. Live LLM benchmark results appear below; real MCP Inspector verification and 17 hosted adversarial checks have since passed. These are our tests, not the organizer’s hidden tests.
 
 ### Preference memory
 
-After a simulated order is DELIVERED, ask `my usual` to see a suggestion from completed orders, or `order my usual` to preview one portion. Genie ranks dishes by frequency and recency across up to 100 recent orders. Current profile, availability and budget are checked again; cancelled or incomplete orders are excluded. If the bag already contains items, Genie asks whether to review or clear it. In that conversation, reply `review` to preview the existing cart or `clear` to clear the exact cart revision, then say `order my usual` again. The choice expires after five minutes; an unrelated bare `clear` or a changed cart cannot silently delete food. The feature does not send order history to an LLM or automatically place an order.
+After a simulated order is DELIVERED, ask `my usual` to see a suggestion from completed orders, or `order my usual` to preview one portion. Genie ranks dishes by frequency and recency across up to 100 recent orders. Current profile, availability and budget are checked again; cancelled or incomplete orders are excluded. If the bag already contains items, Genie asks whether to review or clear it. In that conversation, reply `review` to preview the existing cart or `clear` to clear the exact cart revision, then say `order my usual` again. The choice expires after five minutes; an unrelated bare `clear` or a changed cart cannot silently delete food. After `my usual`, say `order it`, then a quantity such as `3`, `three` or `teen`; the conversation binds the exact remembered dish and cart revision, validates the quantity, and produces a fresh preview. The quantity flow is locally regression-tested; the owner saw the remembered dish in the hosted UI before that fix. The feature does not send order history to an LLM or automatically place an order.
 
 ### Live chat tracking (G3)
 
@@ -167,7 +189,7 @@ With the unified ASGI server running, verify the real HTTP stream with:
 python scripts/order_stream_smoke.py
 ```
 
-This uses fresh demo users and a simulated order, checks bearer protection and cross-user isolation, then cancels it and verifies the terminal SSE event. The socket-free stream tests passed, and the owner ran the real HTTP smoke test successfully on 2026-12-27: `PASS: authenticated order SSE, cross-user denial, cancellation update and terminal event`. Updated browser card visual verification remains pending.
+This uses fresh demo users and a simulated order, checks bearer protection and cross-user isolation, then cancels it and verifies the terminal SSE event. The socket-free stream tests passed, and the owner ran the real HTTP smoke test successfully on 2026-12-27: `PASS: authenticated order SSE, cross-user denial, cancellation update and terminal event`. The owner also ran `python -m scripts.order_lifecycle_smoke --base <origin>` and observed all five stages in order, through DELIVERED at 75.2 seconds. The final terminal/history PASS line from that run was not separately reported; the earlier cancellation smoke verified terminal handling, and the persistence smoke verified stored order history. Browser card visual verification remains pending.
 
 ### Hinglish examples
 
@@ -264,7 +286,18 @@ PASS: authenticated order SSE, cross-user denial, cancellation update and termin
 PASS: group membership, shared contributions, host-only transfer and consent boundary
 ```
 
-The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, ₹184 cart preview without placement, recent-conversation restoration and mobile bag. These checks are not a substitute for real-device microphone testing, independent incognito verification. Final redesigned release CI [run 52033850708](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52033850708) passed all three jobs (tests, container and secret audit). 126 Python and 7 JavaScript tests passed locally.
+The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, INR 184 cart preview without placement, recent-conversation restoration and mobile bag. The owner confirmed incognito entry/Try demo; full checkout in incognito and real-device microphone/read-aloud checks remain pending.
+
+Additional owner-run hosted evidence (2026-12-27; no LLM calls):
+
+| Command (from repository root; append `--base <deployed HTTPS origin>`) | Reported result |
+| --- | --- |
+| `python -m scripts.order_lifecycle_smoke` | All five SSE stages observed, DELIVERED at 75.2s; final terminal/history PASS line not separately reported |
+| `python -m scripts.mcp_adversarial_smoke` | 17/17 passed: saved constraints, closed restaurant, unsafe swap, forged/replayed/stale confirmations, cross-user access, high-value second confirmation, injected R023 description exclusion |
+| `python -m scripts.hosted_persistence_smoke` | 5/5 after redeploy: old session/profile, same-user fresh login, cart/revision, conversation/association, immutable order snapshot |
+| `python -m scripts.ingress_smoke` | 3/3: oversized body HTTP 413, 21st chat HTTP 429 with Retry-After, remaining health/cart availability |
+
+Latest verified pre-documentation CI [run 52048205475](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52048205475), commit `2ce8ef22788b13669b2b15ac5802bc778c38c157`, passed tests, container and secret-audit jobs. Local suite: 156 Python + 7 JavaScript = 163 passed. Full-history audit inspected 152 reachable commits and 310 unique blobs with zero custom or Gitleaks findings. The final documentation release must be rescanned; this is historical evidence, not a guarantee of subsequent revisions.
 
 ## Tests
 
@@ -276,10 +309,22 @@ Run the frontend SSE and voice tests with Node.js: `node --test tests/frontend_s
 
 See ARCHITECTURE.md for implementation decisions and the remaining project roadmap.
 
+## Walkthrough preparation
+
+- **Why confirmation IDs live in code:** a model may propose a plan but cannot authorize placement. The server binds a five-minute, single-use challenge to the authenticated owner, cart revision, current profile and authoritative priced snapshot; consumption, order creation and cart clearing are atomic. For totals above INR 2,000, the first acknowledgement only produces a second challenge. Genie checks each explicit affirmative turn separately.
+- **How Genie asks versus acts:** rules handle exact checkout/quantity/cart commands and explicit constraints; an optional LLM can propose a typed order/search/clarify plan. If intent is ambiguous or no safe eligible dish exists, Genie asks one targeted question or offers eligible alternatives without ordering. A click on a current suggestion adds the exact dish and previews it; it cannot place an order. The backend validates all current constraints and stale revisions.
+- **One eval failure and what changed:** the initial live run failed cases 2, 14, 28 and 35 that succeeded in the deterministic baseline. The original provider output was not retained, so speculative selectors were a hypothesized cause, not a confirmed diagnosis. We prevent inferred cuisine/dish selectors on generic requests, preserve explicit constraints, and slowed independent evaluation pacing after observing provider 429s. The optimized rerun improved from 31/40 to 35/40. Case 5 remains failed because a saved INR 400 budget cannot be silently overridden to trigger the INR 2,000 challenge; the separate high-value adversarial check verifies the two-step path on an eligible account.
+
 ## AI usage log
 
-- ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
-- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider and owner-run live Groq smoke test) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; the owner's hosted HTTP smoke suite also passed; the owner verified the external graphical MCP Inspector; real-device testing remains pending. ChatGPT/Codex also helped deploy Railway, fix managed-volume startup and public port configuration, and verify the actual hosted health, demo login and valid-model cart preview; the owner entered the secret directly in Railway. The official 40-intent evaluation and preference memory were implemented and tested locally; no fabricated test scores or deployment links are included.
-- The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
+| AI-assisted area | What the owner verified / reviewed |
+| --- | --- |
+| Requirements, architecture and code | ChatGPT/Codex helped plan and implement FastAPI/SQLite, shared commerce and MCP tools, typed LLM intent planning, state machine, safeguards, simulations and tests. |
+| Frontend | ChatGPT/Codex integrated the supplied Figma design, responsive UI, conversation restore, clickable suggestions, voice/group interfaces and dark-theme contrast. Owner supplied screenshots and reported browser issues; fixes were regression-tested. |
+| Evaluation | ChatGPT/Codex wrote deterministic/live evaluation harnesses and helped analyse failures. Owner ran actual Groq tests; recorded official results and limitations are preserved in `evals/`. No hidden-test scores are claimed. |
+| Deployment/security | ChatGPT/Codex helped configure Railway, persistent storage, MCP authentication, quota and ingress guards, smoke tests and CI auditing. Owner entered provider key privately, connected MCP Inspector, ran hosted tests and redeployed for persistence verification. |
+| Documentation | AI assisted with README, architecture, deployment, security and submission checklist. Owner-provided command results and independently inspected CI records are distinguished from pending checks. |
 
-See SUBMISSION_CHECKLIST.md for final readiness gates.
+The runtime optional model is Groq GPT-OSS 20B; it produces validated plans, not authorization. The owner is responsible for reviewing the code, explaining design decisions, checking the submission terms/redistribution permissions and choosing when to publish. No real provider keys, credentials, fabricated eval scores or fabricated deployment links are included in these logs.
+
+See [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) for final readiness gates.
