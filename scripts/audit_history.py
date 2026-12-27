@@ -6,6 +6,7 @@ Complements (does not replace) a dedicated entropy/pattern scanner and review.
 """
 import argparse
 import io
+import hashlib
 import re
 import subprocess
 import sys
@@ -25,6 +26,16 @@ PATTERNS={
 COMPILED={rule:re.compile(pattern) for rule,pattern in PATTERNS.items()}
 MAX_BLOB=25*1024*1024
 MAX_OFFICE_UNPACKED=40*1024*1024
+
+# Reviewed supplied Figma artwork only: exact path and SHA-256, not an
+# extension-wide exemption. Still scan raw bytes for all credential patterns.
+# PNG chunks contained only image/header/color/physical-size data; JPEG
+# contained JFIF/image tables and ended at EOI. See SECURITY.md.
+REVIEWED_BINARY_ASSETS={
+    "frontend/favicon.png":"e83dfb12d209c2da1390e424398f81e745992339073f7e6ef38ae8b5aea1b522",
+    "frontend/twiggy-logo-web.png":"3c45c2a2e216f755d6550b927d2c6b0a718ac875eb042883f7cbeed0adc96af8",
+    "frontend/genie-bowl.jpg":"96ad51330a07ad40ff9ea120af1380bb393d7e2a803612c31242957464dc8c75",
+}
 
 def path_rule(path):
     name=path.replace(chr(92),"/").rsplit("/",1)[-1].lower()
@@ -61,7 +72,8 @@ def scan_blob(data,path):
         except (OSError,ValueError,RuntimeError,zipfile.BadZipFile,NotImplementedError):
             results.add("archive_requires_review")
     elif b"\x00" in data[:4096] and not data.startswith(b"SQLite format 3\x00"):
-        results.add("binary_requires_review")
+        if REVIEWED_BINARY_ASSETS.get(path)!=hashlib.sha256(data).hexdigest():
+            results.add("binary_requires_review")
     return results
 
 def git(repo,*args):

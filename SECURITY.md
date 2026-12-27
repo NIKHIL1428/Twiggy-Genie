@@ -64,3 +64,17 @@ but does not guarantee no token-quota exhaustion or no charges. See
 DEPLOYMENT.md for deployment-specific checks. The public evaluation token
 endpoint intentionally creates isolated test accounts; verify ingress limits
 before enabling a shared provider key.
+
+
+## Reviewed design assets
+
+The Figma-provided favicon and web-optimized logo and bowl photo are binary
+presentation assets. On 2026-12-27 their byte-level credential-pattern scans
+returned only the generic binary-review rule. PNG chunk review found only
+IHDR, image data, physical-size/color chunks and IEND with no trailing bytes.
+The optimized JPEG contained JFIF and image tables, with no EXIF or comment
+header and a terminal EOI marker. The images were inspected in the deployed UI.
+The custom audit permits only the three exact reviewed paths and SHA-256
+values recorded in `scripts/audit_history.py`; changed bytes, unknown paths,
+other binaries and credential matches remain reportable. Independent Gitleaks
+scanning remains unchanged. Any new binary still requires review.

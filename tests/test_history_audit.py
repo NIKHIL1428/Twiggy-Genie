@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from scripts.audit_history import audit,path_rule,scan_bytes,scan_blob
+from scripts.audit_history import audit,path_rule,scan_bytes,scan_blob,REVIEWED_BINARY_ASSETS
 
 class HistoryAuditTests(unittest.TestCase):
     def test_secret_patterns_and_safe_example(self):
@@ -24,6 +24,15 @@ class HistoryAuditTests(unittest.TestCase):
         with zipfile.ZipFile(memory,"w") as z:
             z.writestr("word/document.xml",b"<t>"+b"gsk_"+b"A"*40+b"</t>")
         self.assertIn("groq_key",scan_blob(memory.getvalue(),"brief.docx"))
+
+    def test_only_exact_reviewed_image_blobs_skip_binary_review(self):
+        root=Path(__file__).resolve().parents[1]
+        for path in REVIEWED_BINARY_ASSETS:
+            data=(root/path).read_bytes()
+            self.assertEqual(scan_blob(data,path),set())
+            self.assertIn("binary_requires_review",scan_blob(data,"unknown.png"))
+            self.assertIn("binary_requires_review",scan_blob(data+b"changed",path))
+            self.assertIn("groq_key",scan_blob(data+b"gsk_"+b"A"*40,path))
 
     @unittest.skipUnless(shutil.which("git"),"Git required")
     def test_deleted_secret_and_file_found_in_earlier_snapshot(self):
