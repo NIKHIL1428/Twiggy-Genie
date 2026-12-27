@@ -66,7 +66,7 @@ body{font-size:14px}
 .suggestions-label{display:flex;align-items:center;gap:12px;margin:25px 0 12px}
 .suggestions-label .eyebrow{color:var(--muted);white-space:nowrap}
 .suggestions-label span:last-child{height:1px;background:var(--line);flex:1}
-.suggestions{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:none}
+.suggestions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:none}
 .suggestion{min-height:82px;padding:10px;gap:10px;border-radius:12px;color:var(--ink);box-shadow:0 2px 5px #17251f08}
 .suggestion>span:nth-child(2){min-width:0;flex:1}
 .suggestion-icon{width:36px;height:36px;border-radius:9px}
@@ -80,6 +80,11 @@ body{font-size:14px}
 .genie-avatar{background:var(--soft);color:var(--green);width:36px;height:36px;border-radius:12px}
 .assistant-text{background:var(--paper);border-radius:16px;max-width:100%;padding:14px 16px}
 .trace-chip{background:var(--rail);border-color:var(--line)}
+.trace-details{margin-top:7px;color:var(--muted)}
+.trace-details[hidden]{display:none!important}
+.trace-summary{font-size:12px;cursor:pointer;padding:5px 4px;min-height:28px;width:fit-content;border-radius:8px;color:var(--green)}
+.trace-summary:hover{background:var(--soft)}
+.weather-credit{display:inline-block;margin:4px 0;color:var(--green);font-size:11px;text-decoration:underline}
 .composer-area{max-width:776px;padding:10px 32px 13px}
 .composer{background:var(--paper);border-color:var(--line);border-radius:17px;padding:7px;gap:7px}
 .composer textarea{padding:12px;min-height:44px}
