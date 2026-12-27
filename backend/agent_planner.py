@@ -10,14 +10,20 @@ NUMBER_WORDS={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eig
               "ek":1,"do":2,"teen":3,"char":4,"paanch":5}
 CUISINES=("north indian","south indian","chinese","biryani","street food","healthy","desserts","seafood")
 ALLERGENS=("peanut","peanuts","groundnuts","tree nuts","nuts","dairy","milk","egg","eggs","gluten","wheat","soy","soya","shellfish","prawns","shrimp")
-AFFIRMATIVES={"yes","yes please","confirm","confirm order","place the order","place order","haan","ha","han","haan please","haan kar do","kar do","confirm karo"}
+AFFIRMATIVES={"yes","yes please","yes, please","confirm","confirm order","confirm the order","confirm my order",
+              "please confirm the order","please confirm my order","confirm the order please","confirm my order please",
+              "confirm the order, please","confirm my order, please","yes confirm the order","yes, confirm the order",
+              "yes confirm my order","yes, confirm my order","place the order","place order","place my order",
+              "please place the order","please place my order","place the order please",
+              "haan","ha","han","haan please","haan kar do","kar do","confirm karo","order confirm karo","order confirm kar do","haan order confirm kar do"}
 NEGATIVES={"no","no thanks","not now","don't order","do not order","nahi","nahin","order mat karo","nahi order mat karo","cancel confirmation"}
 
 def normalized(text:str) -> str:
     return re.sub(r"\s+"," ",text.strip().casefold().rstrip(" .!?"))
 
 def affirmation(text:str) -> bool:
-    return normalized(text) in AFFIRMATIVES
+    # Whole-message allowlist only: a confirmation question is not an approval.
+    return "?" not in text and normalized(text) in AFFIRMATIVES
 
 def rejection(text:str) -> bool:
     return normalized(text) in NEGATIVES
