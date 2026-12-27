@@ -6,7 +6,8 @@ from unittest.mock import patch
 from backend.agent_models import ChatRequest
 from backend.main import create_app
 from backend.models import Profile
-from backend.cart import AddItem
+from backend.cart import AddItem, Requirements
+from backend.search import SearchFilters
 
 
 class DishChoiceTests(unittest.TestCase):
@@ -78,3 +79,74 @@ class DishChoiceTests(unittest.TestCase):
         self.assertFalse(result.cart.items)
         self.assertIsNone(result.order)
         self.assertFalse(result.confirmation_required)
+
+    def test_unavailable_exact_dish_offers_safe_explicit_alternatives(self):
+        profile=Profile(city="Delhi",diet="nonveg",allergens=["peanut"],budget=600)
+        user=self.store.authenticate(self.store.create_user(profile))
+        reply=self.agent.chat(user,ChatRequest(message="chicken biryani for two under 500"))
+        self.assertIn("exact match",reply.text)
+        self.assertTrue(reply.suggestions)
+        self.assertFalse(reply.cart.items)
+        self.assertFalse(reply.confirmation_required)
+        self.assertTrue(all(p.quantity==2 and p.price*2<=500 for p in reply.suggestions))
+        choice=reply.suggestions[0]
+        selected=self.agent.chat(user,ChatRequest(message="option 1",conversation_id=reply.conversation_id))
+        self.assertEqual(selected.cart.items[0].dish.id,choice.dish_id)
+        self.assertEqual(selected.cart.items[0].quantity,2)
+        self.assertNotIn("peanut",selected.cart.items[0].dish.allergens)
+        self.assertTrue(selected.confirmation_required)
+        self.assertIsNone(selected.order)
+        self.assertEqual(selected.provider_usage.attempts,0)
+        self.assertEqual(self.agent.chat(user,ChatRequest(message="yes",conversation_id=reply.conversation_id)).order.status,"PLACED")
+
+    def test_typed_option_inherits_allergy_budget_and_eta_constraints(self):
+        reply=self.agent.chat(self.user,ChatRequest(message="suggest food under 300 no dairy within 45 minutes spicy"))
+        self.assertGreaterEqual(len(reply.suggestions),2,reply.text)
+        choice=reply.suggestions[1]
+        result=self.agent.chat(self.user,ChatRequest(message="second one",conversation_id=reply.conversation_id))
+        self.assertEqual(result.cart.items[0].dish.id,choice.dish_id)
+        self.assertLessEqual(result.cart.total,300)
+        self.assertLessEqual(result.cart.eta_minutes,45)
+        self.assertFalse({"dairy","peanut"}&set(result.cart.items[0].dish.allergens))
+        self.assertIsNone(result.order)
+
+    def test_out_of_range_typed_option_cannot_mutate_cart(self):
+        reply=self.suggest()
+        result=self.agent.chat(self.user,ChatRequest(message="option 9",conversation_id=reply.conversation_id))
+        self.assertFalse(result.cart.items)
+        self.assertIsNone(result.order)
+        self.assertFalse(result.confirmation_required)
+        self.assertEqual(result.suggestions,reply.suggestions)
+        fresh=self.agent.chat(self.user,ChatRequest(message="option 1",conversation_id=reply.conversation_id))
+        self.assertTrue(fresh.confirmation_required)
+        replay=self.agent.chat(self.user,ChatRequest(message="add option 1",conversation_id=reply.conversation_id))
+        self.assertEqual(replay.cart.total,fresh.cart.total)
+        self.assertIsNone(replay.order)
+        self.assertEqual(replay.provider_usage.attempts,0)
+
+    def test_concurrent_cart_edit_cannot_apply_stale_choice(self):
+        reply=self.suggest(); choice=reply.suggestions[0]
+        facade=self.agent.facade
+        original=facade.add_to_cart
+        def competing_edit(user,request,expected_revision=None):
+            facade.cart.add(user.id,AddItem(dish_id=choice.dish_id))
+            return original(user,request,expected_revision)
+        with patch.object(facade,"add_to_cart",side_effect=competing_edit):
+            result=self.select(reply,choice)
+        self.assertEqual(result.cart.items[0].quantity,1)
+        self.assertFalse(result.confirmation_required)
+        self.assertIsNone(result.order)
+
+    def test_regular_search_respects_existing_tighter_cart_diet_and_eta(self):
+        profile=Profile(city="Bengaluru",diet="nonveg",budget=10000)
+        user=self.store.authenticate(self.store.create_user(profile))
+        rows=self.app.state.catalogue.search(profile,SearchFilters(diet="jain",max_eta_minutes=45,limit=100))
+        dish=rows[0].suggested_dishes[0].dish
+        self.agent.facade.cart.add(user.id,AddItem(dish_id=dish.id,requirements=Requirements(diet="jain",max_eta_minutes=45)))
+        reply=self.agent.chat(user,ChatRequest(message="suggest veg food"))
+        self.assertTrue(reply.suggestions,reply.text)
+        for choice in reply.suggestions:
+            item=self.agent.facade.catalogue.catalogue.dishes[choice.dish_id]
+            self.assertTrue(item.jain_friendly and item.veg_type=="veg")
+            self.assertLessEqual(choice.eta_minutes,45)
+            self.assertEqual(item.restaurant_id,dish.restaurant_id)
