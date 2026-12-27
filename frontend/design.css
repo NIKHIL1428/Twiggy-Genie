@@ -2,7 +2,17 @@
    All user data, cart and checkout operations retain the original API bindings. */
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 :root{--ink:#17251f;--muted:#535f55;--cream:#f8f7f2;--paper:#fffefa;--rail:#f0f2ea;--line:#dce1d6;--soft:#dde8df;--green:#245744;--primary:#245744;--green-dark:#1c4636;--orange:#d97745;--font:'Plus Jakarta Sans',Inter,system-ui,sans-serif;--display:'Fraunces',Georgia,serif}
-:root[data-theme=dark]{--ink:#f1f3e9;--muted:#c3cec4;--cream:#17221d;--paper:#202e26;--rail:#1b2821;--line:#3e5246;--soft:#30483a;--green:#bae1c6;--primary:#245744;color-scheme:dark}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --ink:#edf4ed;--muted:#b8c9bf;--cream:#111b18;--paper:#202d27;--rail:#17231e;
+  --line:#486357;--control-line:#819b8d;--soft:#2d4137;--green:#a4e3bd;
+  --primary:#99d8b5;--green-dark:#b4eccb;--button-ink:#10251b;--orange:#ffb988;
+  --veg-ink:#9bf2ad;--veg-bg:#183a29;
+  --nonveg-ink:#ffa9a3;--nonveg-bg:#432a2a;
+  --egg-ink:#f7d58a;--egg-bg:#40351f;
+  --danger-ink:#ffb2a9;--danger-bg:#432b2b;--warning-ink:#f8d58e;--warning-bg:#40351f;
+  --shadow:0 12px 40px #0004;
+}
 .dish-choices{display:grid;gap:8px;margin:10px 0;max-width:100%}
 .dish-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0}
 .dish-choice-info{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
@@ -132,3 +142,40 @@ body{font-size:14px}
 /* Keep the off-screen bag out of keyboard navigation on tablet/mobile. */
 @media(max-width:1023px){.cart-panel,.cart-collapsed .cart-panel{visibility:hidden;pointer-events:none}.cart-panel.open{visibility:visible;pointer-events:auto}}
 @media(max-width:767px){.composer textarea{overflow-y:auto;scrollbar-width:thin;min-height:44px;line-height:20px}}
+
+/* Dark surfaces and status colours must not inherit light-mode fills.
+   Shared layout, interaction states and light theme are unchanged. */
+[data-theme=dark] .nav-primary,[data-theme=dark] .send-button,[data-theme=dark] .primary-button,[data-theme=dark] .choice-add{
+  background:var(--primary);border-color:var(--primary);color:var(--button-ink);
+}
+[data-theme=dark] .nav-primary:hover:not(:disabled),[data-theme=dark] .send-button:hover:not(:disabled),[data-theme=dark] .primary-button:hover:not(:disabled),[data-theme=dark] .choice-add:hover:not(:disabled){background:var(--green-dark);border-color:var(--green-dark);filter:none}
+[data-theme=dark] button:disabled{opacity:1;cursor:not-allowed;color:var(--muted);background:var(--soft);border-color:var(--line)}
+[data-theme=dark] .link-button:disabled{background:transparent;color:var(--muted);text-decoration:none}
+[data-theme=dark] .composer,[data-theme=dark] .dialog input,[data-theme=dark] .dialog select,[data-theme=dark] .voice-button,[data-theme=dark] .outline-button,[data-theme=dark] .stepper{border-color:var(--control-line)}
+[data-theme=dark] .composer:focus-within{border-color:var(--green);box-shadow:0 0 0 2px #a4e3bd24}
+[data-theme=dark] :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+[data-theme=dark] .mode-pill i{background:var(--green)}
+[data-theme=dark] .suggestion:hover{border-color:var(--green)}
+[data-theme=dark] .warm{background:var(--warning-bg);color:var(--warning-ink)}
+[data-theme=dark] .green{background:var(--veg-bg);color:var(--veg-ink)}
+[data-theme=dark] .pink{background:var(--danger-bg);color:var(--danger-ink)}
+[data-theme=dark] .feature-hero{background:var(--paper);border-color:var(--line);color:var(--ink)}
+[data-theme=dark] .feature-hero:after{background:linear-gradient(90deg,#202d27 25%,#202d27 58%,#202d27aa 70%,#111b1820 100%)}
+[data-theme=dark] .feature-copy .eyebrow{color:var(--orange)}
+[data-theme=dark] .feature-copy p{color:#d5e4d9}
+[data-theme=dark] .feature-copy .hero-action{color:var(--green)}
+[data-theme=dark] .food-dot{background:var(--veg-bg);color:var(--veg-ink);border-color:var(--veg-ink);border-width:1.5px}
+[data-theme=dark] .food-dot.nonveg{background:var(--nonveg-bg);color:var(--nonveg-ink);border-color:var(--nonveg-ink)}
+[data-theme=dark] .food-dot.egg{background:var(--egg-bg);color:var(--egg-ink);border-color:var(--egg-ink)}
+[data-theme=dark] .food-dot::after{width:7px;height:7px}
+[data-theme=dark] .trace-chip.running{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-ink)}
+[data-theme=dark] .trace-chip.error,[data-theme=dark] .cart-warning,[data-theme=dark] .form-error,[data-theme=dark] .voice-button[aria-pressed=true]{background:var(--danger-bg);color:var(--danger-ink);border-color:var(--danger-ink)}
+[data-theme=dark] .danger,[data-theme=dark] .group-error,[data-theme=dark] .read-aloud[aria-pressed=true]{color:var(--danger-ink)}
+[data-theme=dark] .tracking-steps span{border-color:var(--line)}
+[data-theme=dark] .tracking-steps span.done{border-color:var(--green);color:var(--green)}
+[data-theme=dark] .timeline span{background:var(--soft);color:var(--muted)}
+[data-theme=dark] .timeline span.done{background:var(--primary);color:var(--button-ink)}
+[data-theme=dark] .cart-total{border-color:var(--line)}
+[data-theme=dark] .toast{background:var(--soft);color:var(--ink);border:1px solid var(--control-line)}
+[data-theme=dark] .drawer-overlay,[data-theme=dark] .dialog::backdrop{background:#080f0cb8}
+@media(max-width:767px){[data-theme=dark] .feature-hero:after{background:linear-gradient(90deg,#202d27 30%,#202d27 64%,#202d2799 75%,#111b1820 100%)}}
