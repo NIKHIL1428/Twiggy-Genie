@@ -48,7 +48,7 @@ The GitHub Actions workflow runs Python and JavaScript tests, builds the contain
 - One replica, managed volume at `/data`, SQLite at `/data/twiggy.sqlite3`, HTTP healthcheck at `/health`, serverless idle sleep enabled.
 - Explicit `PORT=8000` and ingress target 8000 resolved the public routing mismatch. Dockerfile omits the unsupported Railway `VOLUME` instruction; the mounted directory is initialized at runtime, then all app privileges are dropped to UID/GID 10001.
 - The owner configured Groq privately; `LLM_QUOTA_ENABLED=1`. In a signed-out browser the fresh demo login worked, and a paneer request under ₹300 returned a ₹184 preview with the UI reporting **AI planner / Valid model plan**. No checkout confirmation was sent. This was one hosted model smoke test, not a new 40-case benchmark.
-- Host-level rate limiting, hosted state persistence across restart, independent incognito validation and a graphical external MCP client remain pending. Keep the provider free-tier and monitor the quotas; disable the secret if usage or abuse becomes a concern.
+- Host-level rate limiting, hosted state persistence across restart, and independent incognito validation remain pending. Keep the provider free-tier and monitor the quotas; disable the secret if usage or abuse becomes a concern.
 
 ### Hosted verification (2026-12-27)
 
@@ -61,10 +61,14 @@ PASS: authenticated order SSE, cross-user denial, cancellation update and termin
 PASS: group membership, shared contributions, host-only transfer and consent boundary
 ```
 
-The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, ₹184 cart preview without placement, recent-conversation restoration and mobile bag. These checks are not a substitute for real-device microphone testing, independent incognito verification or a graphical external MCP client. Final redesigned release CI [run 52033850708](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52033850708) passed all three jobs (tests, container and secret audit). 126 Python and 7 JavaScript tests passed locally.
+The redesigned browser UI was also checked at 1440px desktop and 390px mobile viewport widths, including valid Groq planning, ₹184 cart preview without placement, recent-conversation restoration and mobile bag. These checks are not a substitute for real-device microphone testing, independent incognito verification. Final redesigned release CI [run 52033850708](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52033850708) passed all three jobs (tests, container and secret audit). 126 Python and 7 JavaScript tests passed locally.
 
 ## Final release gate
 
 - Complete secret review across full repository history and verify public visibility and creation timestamp against the brief before submission.
 - Confirm actual deployment link, test entry and external MCP client in a private browsing session.
 - Document any hosting limitations, model mode, actual measured evaluations, and final feature status.
+
+## External MCP Inspector verification
+
+On 2026-12-27 the owner connected MCP Inspector v2.13.0 to the hosted `/mcp` via authenticated Streamable HTTP (protocol 2025-11-25), discovered all 13 tools (including all eight required names), and executed `search_restaurants` with `limit: 3`. The response contained three seeded Bengaluru restaurants and 15 vegetarian dish suggestions within the ₹500 evaluation profile budget, including price, allergens and ETA. This read-only call used no Groq requests. The other seven required calls were verified by the hosted automated smoke suite, not individually in Inspector.
