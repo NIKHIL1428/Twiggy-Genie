@@ -1,7 +1,8 @@
 """Genie orchestration: tools use the shared MCP facade; consent never comes from a model."""
 import threading
 import time
-from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage
+import uuid
+from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
 from .agent_planner import RulePlanner,affirmation,rejection
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
@@ -26,6 +27,7 @@ class GenieAgent:
             except KeyError:
                 raise CartError("conversation_not_found","Conversation not found",404)
             state=convo.state
+            choices=state.pop("choices",None)
             trace=[]
             order=None
             mode="deterministic"
@@ -61,7 +63,20 @@ class GenieAgent:
                 return preview()
             pending=state.get("pending")
             try:
-                if affirmation(request.message):
+                if request.selection_id:
+                    # An explicit click may add exactly one server-issued choice, never place an order.
+                    state.pop("pending",None)
+                    state.pop("clarification_requirements",None)
+                    planner_status="not_needed"
+                    cart=tool("view_cart")
+                    selected=next((c for c in (choices or {}).get("options",[]) if c["selection_id"]==request.selection_id),None)
+                    if not selected or choices["expires_at"]<=time.time() or choices["cart_revision"]!=cart.revision:
+                        text="That suggestion is no longer current. Ask for fresh suggestions before adding food."
+                    else:
+                        req=Requirements.model_validate(choices["requirements"])
+                        tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req))
+                        text=cart_after_edit()
+                elif affirmation(request.message):
                     if not pending:
                         text="There is no active order preview. What would you like to order?"
                     else:
@@ -111,7 +126,7 @@ class GenieAgent:
             self.repo.save(user.id,convo,state)
             pending=state.get("pending")
             return ChatReply(conversation_id=convo.id,text=text,cart=cart,order=order,trace=trace,
-                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode,planner_status=planner_status,provider_usage=provider_usage)
+                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode,planner_status=planner_status,provider_usage=provider_usage,suggestions=self._active_choices(state,cart))
 
     def history(self,user:Account,conversation_id:str) -> ChatHistory:
         with self._locks[hash(user.id)%len(self._locks)]:
@@ -127,8 +142,16 @@ class GenieAgent:
                     last_order=self.facade.track_order(user,convo.state["last_order_id"])
                 except CartError:
                     pass
+            cart=self.facade.view_cart(user)
             return ChatHistory(conversation_id=convo.id,messages=convo.state.get("messages",[]),
-                               confirmation_stage=stage,cart=self.facade.view_cart(user),last_order=last_order)
+                               confirmation_stage=stage,cart=cart,last_order=last_order,suggestions=self._active_choices(convo.state,cart))
+
+    @staticmethod
+    def _active_choices(state,cart):
+        batch=state.get("choices") or {}
+        if batch.get("expires_at",0)<=time.time() or batch.get("cart_revision")!=cart.revision:
+            return []
+        return batch.get("options",[])
 
     @staticmethod
     def _merge_clarification(plan:Plan,previous:Requirements) -> Plan:
@@ -246,12 +269,13 @@ class GenieAgent:
                 "max_eta_minutes":min(eta_caps) if eta_caps else None,"sort_by":"rating"})
         rows=tool("search_restaurants",filters).restaurants
         candidates=[(r.restaurant,item) for r in rows for item in r.suggested_dishes
-                    if plan.action=="search" or cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
+                    if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
         if not candidates:
             if plan.quantity>1 and max_total:
                 return f"I cannot find {plan.quantity} portions that meet your INR {max_total} budget and safety restrictions. Would fewer portions work?",None
             return "I couldn't find that food within your diet, allergen, budget and delivery constraints. Would you like a safer alternative?",None
         if plan.action=="search":
+            label="Here are some eligible options"
             if meal:
                 candidates.sort(key=lambda pair:(meal_rank(pair[1].dish.name,meal),-pair[1].dish.rating,pair[1].eta_minutes,pair[1].dish.price,pair[1].dish.id))
                 unique=[]
@@ -261,11 +285,15 @@ class GenieAgent:
                     if name not in names:
                         names.add(name);unique.append(pair)
                 preferred=[p for p in unique if meal_rank(p[1].dish.name,meal)<99]
-                options="; ".join(f"{i.dish.name} from {r.name}, INR {i.dish.price}, {i.eta_minutes} min" for r,i in (preferred or unique)[:3])
+                candidates=preferred or unique
                 label=f"Suggestions for {meal}" if preferred else f"No preferred {meal} dishes match; other eligible options"
-                return f"{label}: {options}. Which would you like? Nothing has been added to your cart.",None
-            options="; ".join(f"{i.dish.name} from {r.name}, INR {i.dish.price}, {i.eta_minutes} min" for r,i in candidates[:3])
-            return f"Here are some eligible options: {options}. Which would you like?",None
+            # Bind choices to this user-owned conversation and the exact cart revision.
+            picks=[DishChoice(selection_id=uuid.uuid4().hex,dish_id=i.dish.id,name=i.dish.name,restaurant=r.name,
+                price=i.dish.price,quantity=plan.quantity,eta_minutes=i.eta_minutes,veg_type=i.dish.veg_type) for r,i in candidates[:3]]
+            state["choices"]={"options":[p.model_dump(mode="json") for p in picks],"requirements":req.model_dump(mode="json"),
+                              "cart_revision":cart.revision,"expires_at":time.time()+300}
+            options="; ".join(f"{p.name} from {p.restaurant}, INR {p.price*p.quantity}, {p.eta_minutes} min" for p in picks)
+            return f"{label}: {options}. Which would you like? Nothing has been added to your cart.",None
         for restaurant,item in candidates:
             try:
                 tool("add_to_cart",ToolAddInput(dish_id=item.dish.id,restaurant_id=restaurant.id,
