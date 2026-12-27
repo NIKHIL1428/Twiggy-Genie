@@ -1,7 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:0}).format(n);
-const state = {token: sessionStorage.getItem("twiggy-token"), conversation: sessionStorage.getItem("twiggy-conversation"), account:null, cart:null, stage:null, busy:false, authMode:"login"};
+const state = {token: sessionStorage.getItem("twiggy-token"), conversation: sessionStorage.getItem("twiggy-conversation"), account:null, cart:null, stage:null, confirmationExpiresAt:null, confirmationKind:"none", busy:false, authMode:"login"};
 let toastTimer;
 const recentKey="twiggy-recent-chats";
 let recentChats=[];
@@ -34,7 +34,7 @@ async function openRecent(id){
     stopTracking();voice.stop();voice.stopSpeaking();setConversation(id);
     $("messages").replaceChildren();show("welcome",!history.messages.length);
     renderHistoryMessages(history);
-    renderCart(history.cart);setStage(history.confirmation_stage);
+    renderCart(history.cart);setStage(history.confirmation_stage,history.confirmation_expires_at);
     if(history.last_order)attachTracking(history.last_order,$("messages"));
     if(history.messages[0]?.text)rememberChat(id,history.messages[0].text);
   }catch(e){toast(e.message);}
@@ -170,7 +170,7 @@ async function loadAccount() {
       $("messages").replaceChildren();
       renderHistoryMessages(history);
       if(history.messages[0]?.text)rememberChat(state.conversation,history.messages[0].text);
-      renderCart(history.cart); setStage(history.confirmation_stage);
+      renderCart(history.cart); setStage(history.confirmation_stage,history.confirmation_expires_at);
       if(history.last_order) attachTracking(history.last_order,$("messages"));
     } catch (error) { setConversation(null); setStage(null); toast(error.message); }
   }
@@ -189,13 +189,31 @@ $("authForm").onsubmit = async e => {
   } catch (error) { $("authError").textContent=error.message; show("authError",true); }
   finally { $("authSubmit").disabled=false; }
 };
-function setStage(stage) {
+function setStage(stage,expiresAt=null) {
   state.stage = stage || null;
-  show("confirmation", !!state.stage);
-  if (!state.stage) return;
-  $("confirmationTitle").textContent = stage===2 ? "Confirm high-value order" : "Ready to order?";
-  $("confirmationText").textContent = (stage===2 ? "One more confirmation is required. " : "Review your cart. ") + "Total: " + money(state.cart?.total || 0) + ".";
-  $("confirmBtn").textContent = stage===2 ? "Confirm again" : "Confirm order";
+  state.confirmationExpiresAt=Number.isFinite(expiresAt)?expiresAt:null;
+  refreshConfirmation();
+}
+function refreshConfirmation() {
+  const status=GenieStream.confirmationState(state.stage,state.confirmationExpiresAt,state.cart);
+  const kind=status.kind, changed=kind!==state.confirmationKind;
+  state.confirmationKind=kind;
+  show("confirmation",kind!=="none");
+  if(kind==="none")return kind;
+  const title={first:"Ready to order?", "first-high":"High-value order", second:"Final high-value confirmation", expired:"Order preview expired"}[kind];
+  const copy={first:"Review your demo order before placing it.", "first-high":"Step 1 of 2. This will not place the order.", second:"Step 2 of 2. Confirm again to place the demo order.", expired:"Review your bag again before confirming."}[kind];
+  const label={first:"Confirm order", "first-high":"Continue",second:"Confirm again",expired:"Review again"}[kind];
+  if(changed || $("confirmationTitle").textContent!==title) $("confirmationTitle").textContent=title;
+  const total=copy+" Total: "+money(state.cart?.total||0)+(state.cart?.eta_minutes!=null?" · "+state.cart.eta_minutes+" min ETA":"")+".";
+  if($("confirmationText").textContent!==total) $("confirmationText").textContent=total;
+  const items=state.cart?.items||[], summary=items.slice(0,3).map(x=>x.quantity+" × "+x.dish.name).join(" · ")+(items.length>3?" · +"+(items.length-3)+" more":"");
+  if($("confirmationItems").textContent!==summary) $("confirmationItems").textContent=summary;
+  $("confirmBtn").textContent=label;
+  $("declineBtn").textContent=kind==="expired"?"Dismiss":"Not yet";
+  $("confirmation").dataset.kind=kind;
+  const left=status.remaining;
+  $("confirmationExpiry").textContent=kind!=="expired"&&left!==null?"Preview expires in "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):"";
+  return kind;
 }
 function controls() {
   for (const id of ["sendBtn","confirmBtn","declineBtn","newChat","mobileNewChat","logoutBtn","profileNav","mobileProfile","locationButton","profileLogout"]) if ($(id)) $(id).disabled = state.busy || !state.token;
@@ -268,16 +286,16 @@ function renderChoices(bubble,suggestions){
   if(!Array.isArray(suggestions)||!suggestions.length)return;
   // The structured cards already show all prices and names; keep the text intro concise.
   const intro=bubble.text.textContent.split(":",1)[0];
-  bubble.text.textContent=intro+". Choose a dish to add to your bag.";
+  bubble.text.textContent=intro+". Choose a dish or type its option number to add it to your bag.";
   if(intro.includes("Open-Meteo")){
     const credit=el("a","weather-credit","Weather data: Open-Meteo (CC BY 4.0)");
     credit.href="https://open-meteo.com/en/license";credit.target="_blank";credit.rel="noopener noreferrer";
     bubble.content.append(credit);
   }
   const list=el("div","dish-choices");
-  for(const dish of suggestions){
+  for(const [index,dish] of suggestions.entries()){
     const card=el("div","dish-choice"),info=el("div","dish-choice-info"),heading=el("div","dish-choice-heading");
-    heading.append(foodIndicator(dish.veg_type),el("strong","",dish.name));
+    heading.append(el("span","choice-index",index+1),foodIndicator(dish.veg_type),el("strong","",dish.name));
     info.append(heading,el("small","",dish.restaurant),el("small","",money(dish.price*dish.quantity)+(dish.quantity>1?" · "+dish.quantity+" portions":"")+" · "+dish.eta_minutes+" min"));
     const button=el("button","choice-add","Add to bag");button.type="button";
     button.setAttribute("aria-label","Add "+dish.quantity+" "+dish.name+" from "+dish.restaurant+" to bag");
@@ -291,8 +309,8 @@ function updateTrace(container,data) {
   if (!chip || data.status==="running") {chip=el("span","trace-chip"); container.append(chip);}
   chip.dataset.name=data.name; chip.dataset.status=data.status;
   chip.className="trace-chip "+data.status;
-  chip.textContent=(data.status==="success"?"Done: ":data.status==="error"?"Failed: ":"Running: ")+data.name.replaceAll("_"," ");
-  chip.title=data.summary || "";
+  chip.textContent=(data.status==="success"?"Done: ":data.status==="error"?"Failed: ":"Running: ")+GenieStream.toolLabel(data.name);
+  chip.title=data.name+" — "+(data.summary || data.status)+(Number.isFinite(data.latency_ms)?" ("+data.latency_ms+" ms)":"");
   const operations=[...container.children],completed=operations.filter(c=>c.dataset.status==="success").length,failed=operations.filter(c=>c.dataset.status==="error").length,running=operations.filter(c=>c.dataset.status==="running").length;
   const details=container.parentElement;details.hidden=false;
   details.querySelector("summary").textContent=[completed?completed+" completed":"",running?running+" running":"",failed?failed+" failed":""].filter(Boolean).join(" · ")+" — Tool activity";
@@ -303,18 +321,23 @@ async function sendMessage(text,selectionId=null) {
   voice.stop();voice.stopSpeaking();show("voiceStatus",false);
   retireChoices();
   state.busy=true; controls(); $("chatInput").value=""; setStage(null);
-  appendMessage("user",text); const bubble=appendMessage("assistant","Thinking...");
+  appendMessage("user",text); const bubble=appendMessage("assistant","Understanding your request…");
+  bubble.text.classList.add("thinking");
   let done=false, streamed=false;
+  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),65000);
   try {
-    const response=await request("/api/genie/chat/stream", {method:"POST",body:JSON.stringify({message:text,conversation_id:state.conversation,...(selectionId?{selection_id:selectionId}:{})})});
+    const response=await request("/api/genie/chat/stream", {method:"POST",signal:controller.signal,headers:{Accept:"text/event-stream"},body:JSON.stringify({message:text,conversation_id:state.conversation,...(selectionId?{selection_id:selectionId}:{})})});
     if (!response.body) throw new Error("Streaming unavailable");
     const reader=response.body.getReader(), decoder=new TextDecoder();
     const parser=GenieStream.createParser((event,data)=>{
-      if (event==="tool") updateTrace(bubble.trace,data);
-      if (event==="delta") { if (!streamed) bubble.text.textContent=""; streamed=true; bubble.text.append(document.createTextNode(data.text)); }
+      if (event==="tool") {
+        updateTrace(bubble.trace,data);
+        if(!streamed&&data.status==="running") bubble.text.textContent=GenieStream.toolLabel(data.name)+"…";
+      }
+      if (event==="delta") { if (!streamed) {bubble.text.textContent="";bubble.text.classList.remove("thinking");} streamed=true; bubble.text.append(document.createTextNode(data.text)); }
       if (event==="done") {
-        done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);rememberChat(data.conversation_id,text);
-        renderCart(data.cart); setStage(data.confirmation_stage);
+        done=true; bubble.text.classList.remove("thinking");bubble.text.textContent=data.text; setConversation(data.conversation_id);rememberChat(data.conversation_id,text);
+        renderCart(data.cart); setStage(data.confirmation_stage,data.confirmation_expires_at);
         if(data.planner_status!=="not_needed"){
           $("modeBadge").textContent=data.mode==="llm"?"AI planner":data.planner_status==="not_configured"?"Rule-based Genie":"Rule fallback";
           $("modeBadge").title=data.planner_status==="provider_ok"?"Valid model plan":"Planner: "+(data.planner_status||"deterministic");
@@ -336,11 +359,13 @@ async function sendMessage(text,selectionId=null) {
     } finally { reader.releaseLock(); }
     if (!done) throw new Error("Response interrupted");
   } catch (error) {
+    controller.abort();
     if (!done) {
-      bubble.text.textContent=error.message+". Check your cart and orders before retrying.";
-      if(state.token) try {renderCart(await api("/api/cart"));}catch{}
+      bubble.text.classList.remove("thinking");
+      bubble.text.textContent=(error.name==="AbortError"?"Connection timed out. The server may still have processed your request":error.message)+". Check your cart and orders before retrying.";
+      if(state.token) try {const cartResponse=await request("/api/cart",{signal:AbortSignal.timeout(8000)});renderCart(await cartResponse.json());}catch{}
     }
-  } finally {state.busy=false; controls(); scrollChat();}
+  } finally {clearTimeout(timeout);state.busy=false; controls(); scrollChat();}
 }
 let voiceConsent=false;
 $("micBtn").onclick=()=>{
@@ -372,8 +397,9 @@ $("chatInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.
 document.querySelectorAll(".suggestion").forEach(b=>b.onclick=()=>sendMessage(b.dataset.prompt));
 $("reviewBtn").onclick=()=>{closeCart();sendMessage("checkout");};
 $("clearCart").onclick=()=>{if(confirm("Clear your cart?")) mutateCart("/api/cart","DELETE");};
-$("confirmBtn").onclick=()=>sendMessage("yes");
-$("declineBtn").onclick=()=>sendMessage("no");
+$("confirmBtn").onclick=()=>{const before=state.confirmationKind,kind=refreshConfirmation();if(kind==="expired"){if(before==="expired")sendMessage("checkout");return;}if(kind!=="none")sendMessage("yes");};
+$("declineBtn").onclick=()=>{if(refreshConfirmation()==="expired")setStage(null);else if(state.confirmationKind!=="none")sendMessage("no");};
+setInterval(()=>{if(state.stage&&!state.busy)refreshConfirmation();},1000);
 function newChat() {if(state.busy)return;stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
 $("newChat").onclick=newChat;
 if($("mobileNewChat"))$("mobileNewChat").onclick=newChat;

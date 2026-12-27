@@ -24,7 +24,17 @@
       }
     };
   }
-  const api = {createParser};
+  const labels = Object.freeze({view_cart:"Checking your bag",search_restaurants:"Finding eligible dishes",get_menu:"Checking restaurant menu",add_to_cart:"Adding selected food",set_cart_quantity:"Updating portions",remove_from_cart:"Removing item",swap_cart_item:"Checking replacement",clear_cart:"Clearing your bag",preview_order:"Validating checkout",place_order:"Checking your confirmation",track_order:"Checking order status",cancel_order:"Requesting cancellation",list_orders:"Checking your past orders"});
+  function toolLabel(name) {
+    return Object.prototype.hasOwnProperty.call(labels,name) ? labels[name] : "Processing request";
+  }
+  function confirmationState(stage,expiresAt,cart,now=Date.now()) {
+    if (![1,2].includes(stage) || !cart?.checkout_ready) return {kind:"none",remaining:null};
+    const remaining=Number.isFinite(expiresAt)?Math.max(0,Math.ceil(expiresAt-now/1000)):null;
+    if (remaining===0) return {kind:"expired",remaining:0};
+    return {kind:stage===2?"second":cart.requires_extra_confirmation?"first-high":"first",remaining};
+  }
+  const api = {createParser,toolLabel,confirmationState};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GenieStream = api;
 })(globalThis);
