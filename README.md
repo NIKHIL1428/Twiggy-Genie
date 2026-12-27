@@ -30,6 +30,8 @@ All six mandatory areas are implemented. Verification evidence is separated from
 
 The restaurant/menu fixtures and sample evaluation intents are the supplied **Twiggy Genie dataset (v1)** from India AI Open Round 2, AI Engineer (Build). The original IDs are retained for the evaluation contract. They are organizer-supplied evaluation material, not our original data or a live restaurant service. The supplied dataset README describes its intended use in the challenge but does not state a separate redistribution license; do not assume unrestricted reuse or redistribution rights.
 
+The supplied challenge overview explicitly requires a public GitHub repository and instructs participants to seed the API with the supplied dataset. The project owner chose to retain the original dataset and the supplied overview/scoring documents in the public challenge submission for reproducibility. This records the owner's publication decision, not an assertion of a separate license or permission to redistribute the materials outside the challenge. Attribution to the challenge organizer is retained. The brief documents contain owner-name author metadata; review this before publication.
+
 ## Run locally
 
 Python 3.13 was used for development and the Docker/CI deployment. Install Node.js only for frontend tests / MCP Inspector; no frontend build is required.
