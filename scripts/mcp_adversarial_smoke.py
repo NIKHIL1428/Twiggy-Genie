@@ -6,10 +6,28 @@ Never logs bearer tokens, confirmation IDs, or raw tool responses.
 import argparse
 import json
 import secrets
-from urllib.error import HTTPError
+import time
+from urllib.error import HTTPError, URLError
 
 from scripts.deployment_smoke import Client
 from scripts.mcp_smoke import post
+
+
+def wait_for_mcp(probe, attempts=4, sleep=time.sleep):
+    """Retry only the initial unauthenticated, read-only readiness probe."""
+    for attempt in range(1, attempts + 1):
+        try:
+            probe()
+            return
+        except HTTPError as exc:
+            if exc.code not in (502, 503, 504):
+                raise
+        except (TimeoutError, URLError, ConnectionError):
+            pass
+        if attempt < attempts:
+            print(f"WAIT: MCP endpoint not responding ({attempt}/{attempts}); retrying readiness only", flush=True)
+            sleep(3)
+    raise RuntimeError("MCP readiness timed out before any test account or order was created. Check Railway deployment and /health, then rerun.")
 
 
 class McpSession:
@@ -27,7 +45,11 @@ class McpSession:
         payload = {"jsonrpc": "2.0", "method": method, "params": params or {}}
         if not notification:
             payload["id"] = self.counter
-        reply, headers = post(self.endpoint, payload, self.headers)
+        try:
+            reply, headers = post(self.endpoint, payload, self.headers)
+        except (TimeoutError, URLError, ConnectionError) as exc:
+            operation = (params or {}).get("name", method)
+            raise RuntimeError(f"MCP transport failed during {operation}; request not retried. Rerun with a fresh evaluation account after checking Railway.") from exc
         if headers.get("Mcp-Session-Id"):
             self.headers["Mcp-Session-Id"] = headers["Mcp-Session-Id"]
         if not notification:
@@ -65,12 +87,14 @@ def run(base):
         try:
             post(endpoint, {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}, headers)
         except HTTPError as exc:
+            if exc.code in (502, 503, 504):
+                raise
             assert exc.code == status, f"Expected {status}, got {exc.code}"
         else:
             raise AssertionError(f"Expected HTTP {status}")
 
     try:
-        http_denied({"Accept": "application/json, text/event-stream"}, 401)
+        wait_for_mcp(lambda: http_denied({"Accept": "application/json, text/event-stream"}, 401))
         ok("missing bearer denied")
         a, b = account(), account(budget=10000)
         rows = a.call("search_restaurants", {"diet": "nonveg", "exclude_allergens": [], "max_price": 10000})["restaurants"]
@@ -153,7 +177,10 @@ def run(base):
         ok("revoked token cannot call MCP")
     finally:
         for token in tokens:
-            client.request("/api/auth/logout", "POST", token=token, expected=204)
+            try:
+                client.request("/api/auth/logout", "POST", token=token, expected=204)
+            except (TimeoutError, URLError, ConnectionError, AssertionError):
+                print("WARN: evaluation session logout could not be confirmed", flush=True)
     print(f"PASS: {passed} hosted adversarial checks; zero LLM calls")
 
 
