@@ -84,8 +84,8 @@ class ToolFacade:
     def swap_cart_item(self,user: Account,request: SwapItem) -> CartView:
         return self.cart.swap(user.id,request)
 
-    def clear_cart(self,user: Account) -> CartView:
-        return self.cart.clear(user.id)
+    def clear_cart(self,user: Account,expected_revision: int|None=None) -> CartView:
+        return self.cart.clear(user.id,expected_revision)
 
     def list_orders(self,user: Account,limit: int=20) -> OrderListResult:
         return OrderListResult(orders=self.orders.list(user.id,limit))
