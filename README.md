@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
-**Live demo:** https://twiggy-genie-production-3d654f98.up.railway.app/ — choose **Try demo** for an isolated evaluation account. Hosted MCP endpoint: `https://twiggy-genie-production-3d654f98.up.railway.app/mcp` (external-client verification pending).
+**Live demo:** https://twiggy-genie-production-3d654f98.up.railway.app/ — choose **Try demo** for an isolated evaluation account. Hosted MCP endpoint: `https://twiggy-genie-production-3d654f98.up.railway.app/mcp` (verified with MCP Inspector v2.13.0).
 
 ## Development status
 
@@ -11,6 +11,10 @@ Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 - **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. The owner also verified the deployed wire-level MCP contract. External graphical MCP Inspector verification passed.
 - **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; owner-run live Groq smoke test passed on 2026-12-27. Preference memory from delivered orders, chat order tracking and common Roman-Hindi ordering phrases are implemented.
 - **M5–M6:** backend guardrails implemented; official 40-intent local and live-provider evaluations completed; the hosted smoke suite passed; external graphical MCP Inspector verification passed.
+
+## Dataset provenance
+
+The restaurant/menu fixtures and sample evaluation intents are the supplied **Twiggy Genie dataset (v1)** from India AI Open Round 2, AI Engineer (Build). The original IDs are retained for the evaluation contract. They are organizer-supplied evaluation material, not our original data or a live restaurant service. The supplied dataset README describes its intended use in the challenge but does not state a separate redistribution license; do not assume unrestricted reuse or redistribution rights.
 
 ## Run locally
 
