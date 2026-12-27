@@ -143,6 +143,7 @@ function setConversation(id) {
   else sessionStorage.removeItem("twiggy-conversation");
 }
 function resetSession() {
+  cartDrawer.close({restore:false});
   stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);groupUI.reset();
   state.token = null; state.account = null; state.cart = null; recentChats=[];sessionStorage.removeItem(recentKey);renderRecent(); sessionStorage.removeItem("twiggy-token");
   setConversation(null); setStage(null); $("messages").replaceChildren(); show("welcome", true);
@@ -261,6 +262,7 @@ function controls() {
   $("cartBody").querySelectorAll("button").forEach(b=>b.disabled=state.busy);
   $("messages").querySelectorAll(".choice-add").forEach(b=>b.disabled=state.busy||!state.token||b.dataset.expired==="true");
   renderRecent();
+  cartDrawer.ensureFocus();
 }
 function renderCart(cart) {
   if (state.cart && cart && state.cart.revision !== cart.revision) setStage(null);
@@ -442,11 +444,23 @@ $("newChat").onclick=newChat;
 if($("mobileNewChat"))$("mobileNewChat").onclick=newChat;
 $("chatNav").onclick=()=> $("chatInput").focus(); $("mobileChat").onclick=()=> $("chatInput").focus();
 $("logoutBtn").onclick=async()=>{if(state.busy)return;try{await api("/api/auth/logout","POST");resetSession();}catch(e){toast(e.message);}};
-function openCart() {if(matchMedia("(min-width:1024px)").matches){shell.classList.remove("cart-collapsed");return;} $("cartPanel").classList.add("open");show("drawerOverlay",true);}
-function closeCart() {$("cartPanel").classList.remove("open");show("drawerOverlay",false);}
-$("mobileCart").onclick=openCart;$("mobileBagSummary").onclick=openCart; $("closeCart").onclick=()=>{if(matchMedia("(min-width:1024px)").matches){shell.classList.add("cart-collapsed");}else closeCart();}; $("drawerOverlay").onclick=closeCart;
-window.addEventListener("resize",()=>{if(matchMedia("(min-width:1024px)").matches)closeCart();});
-window.addEventListener("keydown",e=>{if(e.key==="Escape")closeCart();});
+const cartDrawer=GenieDrawer.createCartDrawer({
+  panel:$("cartPanel"),overlay:$("drawerOverlay"),closeButton:$("closeCart"),
+  triggers:[$("mobileCart"),$("mobileBagSummary")],
+  background:[document.querySelector(".sidebar"),document.querySelector(".chat-region")],
+  desktop:()=>matchMedia("(min-width:1024px)").matches,
+  isVisible:node=>node.getClientRects().length>0&&getComputedStyle(node).visibility!=="hidden",
+  activeElement:()=>document.activeElement,
+  expandDesktop:()=>shell.classList.remove("cart-collapsed"),
+  focusFallback:()=>matchMedia("(min-width:1024px)").matches?$("closeCart"):$("chatInput")
+});
+function openCart(event){cartDrawer.open(event?.currentTarget);}
+function closeCart(){cartDrawer.close();}
+$("mobileCart").onclick=openCart;$("mobileBagSummary").onclick=openCart;
+$("closeCart").onclick=()=>{if(matchMedia("(min-width:1024px)").matches){shell.classList.add("cart-collapsed");$("mobileCart").focus();}else closeCart();};
+$("drawerOverlay").onclick=closeCart;
+window.addEventListener("resize",()=>cartDrawer.onResize());
+window.addEventListener("keydown",event=>cartDrawer.keydown(event));
 function openProfile() {
   if(!state.account || state.busy)return;
   const p=state.account.profile;
