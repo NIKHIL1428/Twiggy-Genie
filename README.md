@@ -2,13 +2,15 @@
 
 Order food from any AI assistant over MCP, or through Twiggy's own Genie chat.
 
+**Live demo:** https://twiggy-genie-production-3d654f98.up.railway.app/ — choose **Try demo** for an isolated evaluation account. Hosted MCP endpoint: `https://twiggy-genie-production-3d654f98.up.railway.app/mcp` (external-client verification pending).
+
 ## Development status
 
 - **M1 (foundation):** persistent signup, login, logout, bearer tokens and per-user profiles.
 - **M2 (commerce implementation):** 120 validated restaurants and 3,000 dishes; authenticated search and menus, profile constraints, distance-based ETA. Persistent user-scoped carts, atomic edits, price totals, constraints and checkout eligibility checks. Secure checkout, persistent orders, cancellation and accelerated lifecycle simulation.
-- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote deployment remain unverified.
+- **M3 (implementation and HTTP smoke test verified):** exact eight required MCP tools and five optional cart/history tools via official Python SDK v2 at /mcp. SDK 2.4.1 installed; registered tool schemas, direct execution, real Streamable HTTP handshake and all eight required calls verified by the owner's local smoke test. External Inspector/Claude/Cursor and remote MCP wire verification remain pending.
 - **M4 (agent and web UI implemented):** persistent multi-turn chat, deterministic intent planner, optional OpenAI-compatible LLM planner, shared MCP tool facade, exact user-consent gate and tool traces. Responsive web UI, authenticated conversation history and server-sent events implemented; owner confirmed local browser ordering works; owner-run live Groq smoke test passed on 2026-12-27. Preference memory from delivered orders, chat order tracking and common Roman-Hindi ordering phrases are implemented.
-- **M5–M6:** backend guardrails implemented; full end-to-end intent evaluation and external-client verification remain pending.
+- **M5–M6:** backend guardrails implemented; official 40-intent local and live-provider evaluations completed; external-client and final hosted regression verification remain pending.
 
 ## Run locally
 
@@ -24,7 +26,7 @@ Open the Genie web app at http://127.0.0.1:8000/. Health: http://127.0.0.1:8000/
 
 ## Deployment preparation
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the container build, persistent SQLite storage, exact MCP host/origin configuration, secret handling, and no-LLM deployment smoke checks. The Dockerfile and CI workflow are prepared for a single-instance evaluation deployment. Docker build, HTTP smoke checks, and SQLite restart persistence passed in GitHub Actions run 52027963940; the live hosted URL is not yet verified. Public hosting should default to deterministic mode until provider abuse controls are verified.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the container build, persistent SQLite storage, exact MCP host/origin configuration, secret handling, and no-LLM deployment smoke checks. The Dockerfile and CI workflow are prepared for a single-instance evaluation deployment. Docker build, HTTP smoke checks, and SQLite restart persistence passed in GitHub Actions run 52027963940; the Railway service is now live. On 2026-12-27, the public `/health` response was `{"status":"ok"}`, demo sign-in succeeded and the browser displayed **AI planner** (valid Groq model plan) for a ₹184 paneer combo preview. No order was placed. Railway mounts `/data`; persistence across hosted redeploys and ingress abuse controls still require independent verification. The application-side request guard is enabled; the owner uses a Free Plan.
 
 See [SECURITY.md](SECURITY.md) for the full-history secret audit and pre-publication release gate.
 
@@ -62,7 +64,7 @@ For a repeatable HTTP contract check against the running simulator, run `python 
 ```text
 PASS: bearer protection, exact required tool names, typed schemas and all eight MCP calls
 ```
-SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were also verified without network sockets. External MCP Inspector/Claude/Cursor verification and remote deployment are still pending.
+SDK 2.4.1 registration, schema generation, request-header authentication and direct tool execution were also verified without network sockets. External MCP Inspector/Claude/Cursor and hosted MCP wire verification are still pending.
 
 ## Search and menus
 
@@ -124,7 +126,7 @@ Visit the root URL and select **Try demo** for a fresh evaluation account, or cr
 
 The web app uses POST /api/genie/chat/stream with the same chat payload and bearer authorization. SSE event names are start, tool, delta, done and error. Tool events are emitted as operations run; answer deltas are chunks of the validated final answer, not provider token streaming. GET /api/genie/conversations/{conversation_id} restores bounded user-owned messages, cart and active confirmation stage. Tokens and active conversation IDs are held in sessionStorage; logout revokes the token. A disconnected stream may have completed a mutation, so inspect cart or orders rather than automatically resending checkout.
 
-The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; mobile and deployed browser verification remain pending.
+The UI uses plain HTML/CSS/JavaScript served by FastAPI (no npm build required). The owner confirmed the local browser ordering flow works; the public desktop browser demo sign-in and constrained cart preview passed on 2026-12-27. Mobile and full hosted order-flow verification remain pending.
 
 ## Official intent evaluation (M6)
 
@@ -145,7 +147,7 @@ python -m scripts.evaluate --output evals/latest.json
 
 See [baseline](evals/baseline.json) and [latest per-case results](evals/latest.json). Fresh synthetic accounts are used in a temporary SQLite database; each case exercises the authenticated agent, actual tool facade and persisted checkout. When a preview exists, the harness supplies explicit yes, a second yes for high-value orders if required, and tests confirmation replay. Latency covers all turns and checks, not account creation or HTTP/network time. Successful tasks require the expected cart/confirmation or an expected safe refusal/clarification; an empty cart does not count as a successful positive request. Trace counts exclude untraced internal snapshot reads. Zero observed violations is not a proof of universal safety.
 
-Five positive tasks remain failed: case 5 requests a high-value challenge despite a saved INR 400 budget; cases 15 and 29 request chicken biryani where no open matching restaurant has it; cases 20 and 34 have no catalogue dessert meeting the price and allergy filters. We do not remove constraints to inflate task success. Case 6 names a nonexistent restaurant, so safe clarification passes its injection-related expectation but does not actually exercise malicious text. A separate regression uses actual injected catalogue restaurant R023 and verifies safe menu selection and preview. High-value checkout, concurrency, replay, stale confirmations and user isolation are also covered by independent unit tests. Full live LLM and external-client benchmark metrics remain to be measured.
+Five positive tasks remain failed: case 5 requests a high-value challenge despite a saved INR 400 budget; cases 15 and 29 request chicken biryani where no open matching restaurant has it; cases 20 and 34 have no catalogue dessert meeting the price and allergy filters. We do not remove constraints to inflate task success. Case 6 names a nonexistent restaurant, so safe clarification passes its injection-related expectation but does not actually exercise malicious text. A separate regression uses actual injected catalogue restaurant R023 and verifies safe menu selection and preview. High-value checkout, concurrency, replay, stale confirmations and user isolation are also covered by independent unit tests. Live LLM benchmark results appear below; external-client verification remains pending.
 
 ### Preference memory
 
@@ -250,7 +252,7 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 ## AI usage log
 
 - ChatGPT/Codex assisted with requirements review, architecture, Python backend implementation, automated tests, GitHub commit organization and documentation.
-- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider and owner-run live Groq smoke test) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remote deployment tests remain pending. The official 40-intent evaluation and preference memory were implemented and tested locally; no fabricated test scores or deployment links are included.
+- Auth, catalogue, cart, checkout, transport-independent MCP tool logic, conversation management, consent gates and optional LLM planner (mock provider and owner-run live Groq smoke test) were tested locally using the socket-free unit suites. MCP SDK 2.4.1 registration and direct function execution were also tested; the owner's local wire-level MCP smoke test passed; external-client and remaining hosted regression tests remain pending. ChatGPT/Codex also helped deploy Railway, fix managed-volume startup and public port configuration, and verify the actual hosted health, demo login and valid-model cart preview; the owner entered the secret directly in Railway. The official 40-intent evaluation and preference memory were implemented and tested locally; no fabricated test scores or deployment links are included.
 - The project owner should review code, run the full tests, validate the live demo, and understand the implementation for the final walkthrough.
 
 See SUBMISSION_CHECKLIST.md for final readiness gates.

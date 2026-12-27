@@ -12,7 +12,7 @@ docker volume create twiggy-eval-data
 docker run --rm --name twiggy-genie -p 127.0.0.1:18000:8000 -v twiggy-eval-data:/data twiggy-genie
 ```
 
-Use http://127.0.0.1:18000/ and http://127.0.0.1:18000/mcp. The image runs as a non-root user, copies only application code and the required catalogue JSON files, and uses a volume for SQLite. No API credentials, local database, logs or evaluation reports are baked into the image. Port 18000 on the host is deliberately separate from the usual local 8000 server.
+Use http://127.0.0.1:18000/ and http://127.0.0.1:18000/mcp. The startup process initializes `/data` ownership if running as root, clears supplementary groups and switches to UID/GID 10001 before executing Uvicorn as PID 1. The application runs unprivileged and the image copies only application code and the required catalogue JSON files, and uses a volume for SQLite. No API credentials, local database, logs or evaluation reports are baked into the image. Port 18000 on the host is deliberately separate from the usual local 8000 server.
 
 For a hosted container:
 
@@ -40,7 +40,15 @@ Then open the live URL in an incognito window. Try guest entry, signup/login usi
 
 ## CI
 
-The GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine. The corrected GitHub Actions [run 52027963940](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52027963940) passed Python/JavaScript tests, image build, public entry and HTTP smoke checks, and SQLite restart persistence. Hosted deployment is still pending.
+The GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine. The corrected GitHub Actions [run 52027963940](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52027963940) passed Python/JavaScript tests, image build, public entry and HTTP smoke checks, and SQLite restart persistence. The Railway deployment is live; see the evidence below. Re-run CI on the final release revision.
+
+## Railway deployment evidence (2026-12-27)
+
+- Public URL: https://twiggy-genie-production-3d654f98.up.railway.app/; `GET /health` returned `{"status":"ok"}`.
+- One replica, managed volume at `/data`, SQLite at `/data/twiggy.sqlite3`, HTTP healthcheck at `/health`, serverless idle sleep enabled.
+- Explicit `PORT=8000` and ingress target 8000 resolved the public routing mismatch. Dockerfile omits the unsupported Railway `VOLUME` instruction; the mounted directory is initialized at runtime, then all app privileges are dropped to UID/GID 10001.
+- The owner configured Groq privately; `LLM_QUOTA_ENABLED=1`. In a signed-out browser the fresh demo login worked, and a paneer request under ₹300 returned a ₹184 preview with the UI reporting **AI planner / Valid model plan**. No checkout confirmation was sent. This was one hosted model smoke test, not a new 40-case benchmark.
+- Host-level rate limiting, hosted state persistence across restart, independent incognito validation, full deployed smoke suite and external MCP client remain pending. Keep the provider free-tier and monitor the quotas; disable the secret if usage or abuse becomes a concern.
 
 ## Final release gate
 
