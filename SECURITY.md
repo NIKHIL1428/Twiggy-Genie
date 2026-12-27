@@ -62,8 +62,23 @@ single replica with persistent storage, strict MCP host/origin allowlists,
 and the persistent outbound provider attempt guard. The guard limits requests
 but does not guarantee no token-quota exhaustion or no charges. See
 DEPLOYMENT.md for deployment-specific checks. The public evaluation token
-endpoint intentionally creates isolated test accounts; verify ingress limits
-before enabling a shared provider key.
+endpoint intentionally creates isolated test accounts. Application ingress
+now enforces rolling per-process API/MCP limits: 600 requests/minute globally,
+60 account creations/minute across signup and demo token issuance, 60 login
+attempts/minute, 180 requests/minute per authenticated account, and 20 chat
+requests/minute per account across streaming and non-streaming chat. A 64 KiB
+request-body limit applies to write-method payloads, including chunked bodies.
+The app returns 429 with Retry-After or 413 for oversized bodies. Limits use
+authenticated user IDs rather than untrusted forwarded IP headers; token
+rotation does not reset an account's allowance. Health and static UI assets
+are exempt. See `.env.example` for configuration.
+
+These limits are process-local and reset on restart; the separate provider
+quota remains persistent. They cannot prevent upstream bandwidth exhaustion,
+distributed denial of service, or deliberate shared-cap exhaustion. Managed
+edge/WAF abuse controls remain a separate deployment responsibility. Run the
+bounded hosted test `python -m scripts.ingress_smoke --base <deployment-origin>`
+after deployment; it does not exhaust global quotas or invoke Groq.
 
 
 ## Reviewed design assets
