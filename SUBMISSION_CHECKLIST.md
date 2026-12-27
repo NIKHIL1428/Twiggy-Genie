@@ -15,7 +15,7 @@ Track these before submitting India AI Open Round 2. Do not mark an item complet
 - [x] Owner-run local Streamable HTTP smoke test: bearer protection, exact required names, typed schemas and all eight calls passed on 2026-12-27.
 - [x] Owner-run hosted deployment, MCP, order SSE and group HTTP smoke suite passed on 2026-12-27.
 - [x] Redesigned release CI run 52033850708 passed tests, container and secret-audit jobs; 133 local automated tests passed.
-- [ ] Verify a real external MCP client (Inspector, Claude Desktop or Cursor) on the final deployment.
+- [x] Owner verified MCP Inspector v2.13.0 against hosted `/mcp` on 2026-12-27: authenticated Streamable HTTP, protocol 2025-11-25, 13 tools discovered, and `search_restaurants` returned three seeded restaurants for a vegetarian Bengaluru evaluation profile. All eight required tools were separately exercised by the hosted smoke suite.
 - [x] All 40 official sample intents evaluated through the deterministic agent and tools in process; actual results, failures, latency, costs and limitations documented.
 - [x] Owner confirmed local browser ordering works; redesigned public desktop and 390px mobile viewport, valid Groq preview and bag controls verified. Real device verification remains pending.
 - [x] Owner-run HTTP order SSE smoke test: bearer protection, cross-user denial, cancellation update and terminal event passed on 2026-12-27.
