@@ -12,10 +12,12 @@ from .mcp_tools import ToolAddInput,ToolFacade
 from .models import Account
 from .search import SearchFilters
 from .meal_context import current_meal, meal_rank
+from .weather_context import WeatherService, weather_rank
 
 class GenieAgent:
     def __init__(self,facade:ToolFacade,repository:ConversationRepository,planner=None):
         self.facade,self.repo=facade,repository
+        self.weather=WeatherService()
         self.planner=planner or RulePlanner([d.name for d in facade.catalogue.catalogue.dishes.values()],[r.name for r in facade.catalogue.catalogue.restaurants.values()])
         # Fixed striped locks serialize turns for the same user within this process.
         self._locks=[threading.RLock() for _ in range(64)]
@@ -113,7 +115,7 @@ class GenieAgent:
                         text=plan.question or "What type of food would you like?"
                     else:
                         saved=state.pop("clarification_requirements",None)
-                        if saved and plan.action in ("order","search","meal_suggestion"):
+                        if saved and plan.action in ("order","search","meal_suggestion","weather_suggestion"):
                             plan=self._merge_clarification(plan,Requirements.model_validate(saved))
                         text,order=self._execute(plan,state,tool,user,cart_after_edit)
             except CartError as exc:
@@ -234,6 +236,11 @@ class GenieAgent:
                     continue
             return "I found no less-spicy replacement that meets your cart constraints. Would you like to try another dish?",None
         meal=None
+        weather_requested=plan.action=="weather_suggestion"
+        weather=None
+        if weather_requested:
+            meal=current_meal()
+            plan=plan.model_copy(update={"action":"search","query":None})
         if plan.action=="meal_suggestion":
             meal=current_meal() if plan.query=="now" else plan.query
             plan=plan.model_copy(update={"action":"search","query":None})
@@ -277,23 +284,33 @@ class GenieAgent:
         if plan.action=="search":
             label="Here are some eligible options"
             if meal:
-                candidates.sort(key=lambda pair:(meal_rank(pair[1].dish.name,meal),-pair[1].dish.rating,pair[1].eta_minutes,pair[1].dish.price,pair[1].dish.id))
+                if weather_requested:
+                    weather=self.weather.get(user.profile.city)
+                ranker=(lambda name:weather_rank(name,weather.kind)) if weather and weather.kind!="mild" else (lambda name:meal_rank(name,meal))
+                candidates.sort(key=lambda pair:(ranker(pair[1].dish.name),-pair[1].dish.rating,pair[1].eta_minutes,pair[1].dish.price,pair[1].dish.id))
                 unique=[]
                 names=set()
                 for pair in candidates:
                     name=pair[1].dish.name.split(" (")[0].casefold()
                     if name not in names:
                         names.add(name);unique.append(pair)
-                preferred=[p for p in unique if meal_rank(p[1].dish.name,meal)<99]
+                preferred=[p for p in unique if ranker(p[1].dish.name)<99]
                 candidates=preferred or unique
                 label=f"Suggestions for {meal}" if preferred else f"No preferred {meal} dishes match; other eligible options"
+                if weather_requested:
+                    if weather:
+                        context=f"{user.profile.city} {round(weather.temperature)}°C, {weather.kind} conditions (Open-Meteo, CC BY 4.0)"
+                        label=context+" — "+("Weather-inspired picks" if preferred and weather.kind!="mild" else "Eligible picks for "+meal if preferred else "Other eligible options")
+                    else:
+                        label="Weather unavailable — "+label
             # Bind choices to this user-owned conversation and the exact cart revision.
             picks=[DishChoice(selection_id=uuid.uuid4().hex,dish_id=i.dish.id,name=i.dish.name,restaurant=r.name,
                 price=i.dish.price,quantity=plan.quantity,eta_minutes=i.eta_minutes,veg_type=i.dish.veg_type) for r,i in candidates[:3]]
             state["choices"]={"options":[p.model_dump(mode="json") for p in picks],"requirements":req.model_dump(mode="json"),
                               "cart_revision":cart.revision,"expires_at":time.time()+300}
             options="; ".join(f"{p.name} from {p.restaurant}, INR {p.price*p.quantity}, {p.eta_minutes} min" for p in picks)
-            return f"{label}: {options}. Which would you like? Nothing has been added to your cart.",None
+            credit=" Weather data from Open-Meteo (https://open-meteo.com/en/license)." if weather else ""
+            return f"{label}: {options}. Which would you like? Nothing has been added to your cart."+credit,None
         for restaurant,item in candidates:
             try:
                 tool("add_to_cart",ToolAddInput(dish_id=item.dish.id,restaurant_id=restaurant.id,
