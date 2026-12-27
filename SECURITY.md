@@ -42,7 +42,9 @@ GitHub Actions [run 52028628051](https://github.com/NIKHIL1428/Twiggy-Genie/acti
 - Gitleaks Git history: 0 findings.
 - Gitleaks current checkout: 0 findings.
 
-This records the actual completed secret-audit job, not a guarantee of all secrets or a claim about later revisions. Rerun on the final release commit before publicity.
+Latest verified pre-documentation [run 52048205475](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52048205475), commit `2ce8ef22788b13669b2b15ac5802bc778c38c157`, 2026-12-27: 152 reachable commits, 310 unique blobs, 0 custom historical findings and 0 Gitleaks Git and directory findings. Tests and container jobs also succeeded.
+
+This records the actual completed secret-audit job, not a guarantee of all secrets or a claim about later revisions. Rerun on the final release commit before publication.
 
 ## Local verification
 
@@ -80,6 +82,13 @@ edge/WAF abuse controls remain a separate deployment responsibility. Run the
 bounded hosted test `python -m scripts.ingress_smoke --base <deployment-origin>`
 after deployment; it does not exhaust global quotas or invoke Groq.
 
+
+## Hosted security verification (owner-run, 2026-12-27)
+
+- 17/17 adversarial MCP checks passed: missing/revoked bearer, immutable saved diet/allergen/budget, peanut/non-veg/non-Jain dish rejection, closed restaurant and mismatched IDs, budget-preserving quantity changes, atomic unsafe swap rejection, fabricated/stale/replayed confirmations, cross-user cart/order isolation, extra challenge above INR 2,000, and exclusion of the injected R023 restaurant description from search/menu outputs. Expiration and concurrent checkout are covered by local unit tests. These results are not organizer hidden-test results and do not prove universal safety.
+- 5/5 hosted redeploy persistence checks passed: same session, fresh login, cart revision, chat association and immutable order snapshot.
+- 3/3 bounded live ingress checks passed: 413 on oversized payload; 429 with Retry-After on 21st deterministic chat; health and read-only cart remained available. Global cap stress, managed upstream edge/WAF and provider-quota exhaustion are not verified live.
+- No LLM requests were made in these three suites. Full-history secret audit at the final release commit and redistribution/metadata permission review remain publication gates. Do not publish the repository before owner review.
 
 ## Reviewed design assets
 
