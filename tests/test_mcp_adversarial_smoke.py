@@ -13,6 +13,31 @@ from urllib.error import HTTPError
 from scripts import mcp_adversarial_smoke as smoke
 
 
+class ReadinessTests(unittest.TestCase):
+    def test_readiness_retries_timeout_and_gateway_error(self):
+        from unittest.mock import Mock
+        probe = Mock(side_effect=[TimeoutError(), HTTPError("http://localhost", 503, "unavailable", None, None), None])
+        sleep = Mock()
+        with contextlib.redirect_stdout(io.StringIO()):
+            smoke.wait_for_mcp(probe, sleep=sleep)
+        self.assertEqual(probe.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_readiness_does_not_retry_security_failure(self):
+        from unittest.mock import Mock
+        probe = Mock(side_effect=AssertionError("Expected HTTP 401"))
+        with self.assertRaises(AssertionError):
+            smoke.wait_for_mcp(probe, sleep=lambda _: None)
+        probe.assert_called_once()
+
+    def test_readiness_timeout_is_bounded(self):
+        from unittest.mock import Mock
+        probe = Mock(side_effect=TimeoutError())
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "before any test account"):
+            smoke.wait_for_mcp(probe, attempts=2, sleep=lambda _: None)
+        self.assertEqual(probe.call_count, 2)
+
+
 @unittest.skipUnless(find_spec("mcp"), "Official MCP SDK not installed")
 class AdversarialSmokeTests(unittest.TestCase):
     def test_all_cases_against_registered_mcp_tools(self):
