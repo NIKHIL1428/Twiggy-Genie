@@ -55,6 +55,7 @@ class ChatReply(BaseModel):
     cart: CartView
     confirmation_required: bool=False
     confirmation_stage: int|None=None
+    confirmation_expires_at: int|None=None
     order: OrderReceipt|None=None
     trace: list[ToolTrace]=Field(default_factory=list)
     mode: Literal["deterministic","llm"]="deterministic"
@@ -71,6 +72,7 @@ class ChatHistory(BaseModel):
     conversation_id: str
     messages: list[ChatMessage]
     confirmation_stage: int|None=None
+    confirmation_expires_at: int|None=None
     cart: CartView
     last_order: OrderReceipt|None=None
     suggestions: list[DishChoice]=Field(default_factory=list)

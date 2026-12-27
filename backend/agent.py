@@ -70,7 +70,7 @@ class GenieAgent:
                     raise
             def preview():
                 p=tool("preview_order")
-                state["pending"]={"confirmation_id":p.confirmation_id,"stage":1,"expires_at":p.expires_at}
+                state["pending"]={"confirmation_id":p.confirmation_id,"stage":1,"expires_at":p.expires_at,"cart_revision":p.cart.revision}
                 return self._preview_text(p.cart,p.requires_extra_confirmation)
             def cart_after_edit():
                 cart=tool("view_cart")
@@ -145,7 +145,7 @@ class GenieAgent:
                     else:
                         result=tool("place_order",pending["confirmation_id"])
                         if result.status=="ADDITIONAL_CONFIRMATION_REQUIRED":
-                            state["pending"]={"confirmation_id":result.confirmation_id,"stage":2,"expires_at":result.expires_at}
+                            state["pending"]={"confirmation_id":result.confirmation_id,"stage":2,"expires_at":result.expires_at,"cart_revision":result.cart.revision}
                             text=f"Your total is INR {result.cart.total}. This exceeds INR 2,000. Please confirm again with yes to place it."
                         else:
                             state.pop("pending",None)
@@ -204,8 +204,11 @@ class GenieAgent:
             state["messages"]=history[-20:]
             self.repo.save(user.id,convo,state)
             pending=state.get("pending")
+            if pending and (pending["expires_at"]<=time.time() or pending.get("cart_revision",cart.revision)!=cart.revision):
+                pending=None
             return ChatReply(conversation_id=convo.id,text=text,cart=cart,order=order,trace=trace,
-                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,mode=mode,planner_status=planner_status,provider_usage=provider_usage,suggestions=self._active_choices(state,cart))
+                             confirmation_required=bool(pending),confirmation_stage=pending["stage"] if pending else None,
+                             confirmation_expires_at=pending["expires_at"] if pending else None,mode=mode,planner_status=planner_status,provider_usage=provider_usage,suggestions=self._active_choices(state,cart))
 
     def history(self,user:Account,conversation_id:str) -> ChatHistory:
         with self._locks[hash(user.id)%len(self._locks)]:
@@ -214,16 +217,17 @@ class GenieAgent:
             except KeyError:
                 raise CartError("conversation_not_found","Conversation not found",404)
             pending=convo.state.get("pending")
-            stage=pending["stage"] if pending and pending["expires_at"]>time.time() else None
+            cart=self.facade.view_cart(user)
+            stage=pending["stage"] if pending and pending["expires_at"]>time.time() and pending.get("cart_revision",cart.revision)==cart.revision and cart.checkout_ready else None
             last_order=None
             if convo.state.get("last_order_id"):
                 try:
                     last_order=self.facade.track_order(user,convo.state["last_order_id"])
                 except CartError:
                     pass
-            cart=self.facade.view_cart(user)
             return ChatHistory(conversation_id=convo.id,messages=convo.state.get("messages",[]),
-                               confirmation_stage=stage,cart=cart,last_order=last_order,suggestions=self._active_choices(convo.state,cart))
+                               confirmation_stage=stage,confirmation_expires_at=pending["expires_at"] if stage else None,
+                               cart=cart,last_order=last_order,suggestions=self._active_choices(convo.state,cart))
 
     @staticmethod
     def _active_choices(state,cart):

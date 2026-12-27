@@ -101,6 +101,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(a.confirmation_stage,1)
         b=self.chat("confirm the order",a,user)
         self.assertEqual(b.confirmation_stage,2)
+        self.assertEqual(b.confirmation_expires_at,a.confirmation_expires_at)
         self.assertIsNone(b.order)
         c=self.chat("confirm my order",b,user)
         self.assertEqual(c.order.status,"PLACED")
