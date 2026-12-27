@@ -149,6 +149,51 @@ class AgentTests(unittest.TestCase):
         fresh=self.user.model_copy(update={"profile":Profile(city="Mumbai",diet="veg").with_location()})
         self.assertFalse(self.chat("order my usual",user=fresh).cart.items)
 
+    def test_usual_quantity_followup_previews_exact_dish(self):
+        user=self.account(diet="veg",budget=2000)
+        first=self.chat("order something spicy under 300",user=user)
+        placed=self.chat("yes",first,user)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        offer=self.chat("my usual",user=user)
+        ask=self.chat("order it",offer,user)
+        self.assertIn("How many portions",ask.text)
+        self.assertFalse(ask.cart.items)
+        invalid=self.chat("0",ask,user)
+        self.assertIn("1 and 100",invalid.text)
+        preview=self.chat("3",invalid,user)
+        self.assertTrue(preview.confirmation_required,preview.text)
+        self.assertEqual(preview.cart.items[0].dish.id,first.cart.items[0].dish.id)
+        self.assertEqual(preview.cart.items[0].quantity,3)
+        self.assertEqual(preview.provider_usage.attempts,0)
+        self.assertIsNone(preview.order)
+        self.assertIsNotNone(self.chat("confirm the order",preview,user).order)
+
+    def test_usual_quantity_cannot_overwrite_changed_cart(self):
+        first=self.chat("order something spicy under 300")
+        placed=self.chat("yes",first)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        offer=self.chat("my usual")
+        ask=self.chat("order it",offer)
+        self.cart.add(self.user.id,AddItem(dish_id=first.cart.items[0].dish.id))
+        result=self.chat("three",ask)
+        self.assertIn("no longer current",result.text)
+        self.assertEqual(result.cart.items[0].quantity,1)
+        self.assertIsNone(result.order)
+
+    def test_usual_quantity_respects_budget_and_conversation(self):
+        first=self.chat("order something spicy under 300")
+        placed=self.chat("yes",first)
+        self.facade.orders.clock=lambda:placed.order.placed_at+100
+        offer=self.chat("my usual")
+        ask=self.chat("order it",offer)
+        unrelated=self.chat("3")
+        self.assertFalse(unrelated.cart.items)
+        self.assertIsNone(unrelated.order)
+        rejected=self.chat("100",ask)
+        self.assertFalse(rejected.cart.items)
+        self.assertFalse(rejected.confirmation_required)
+        self.assertIsNone(rejected.order)
+
     def test_usual_cart_followup_clear_and_review(self):
         first=self.chat("order something spicy under 300")
         placed=self.chat("yes",first)
