@@ -29,7 +29,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Hosted group collaboration verified in two fresh independent browser sessions: invite/join, ₹187 each, ₹374 synchronized total, host-only transfer, locked group, isolated personal bag, preview/decline and empty order history (2026-12-27).
 - [x] Responsive desktop/390px mobile viewport checked; dark semantic palette contrast and labelled diet indicators locally tested.
 - [x] Hosted responsive visual review at 1440×900 light/dark, 390×844 dark and 360×800 light: readable vegetarian icons, prices, suggestion cards, preview/decline and mobile bag.
-- [ ] Retest deployed mobile drawer focus/inert/Tab/Escape fix (local regression tests passed); physical-device and non-vegetarian/egg icon visual checks remain separate.
+- [x] Hosted mobile drawer retest on refreshed release `88aff83` at 653px: modal semantics, inert background, Close bag focus, Tab containment and Escape restoring opener/removing inert passed. Physical-device and non-vegetarian/egg icon visual checks remain separate.
 
 ## Deployment and engineering
 
@@ -40,7 +40,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Three hosted application ingress probe checks passed: oversized body 413, 21st deterministic chat 429 with Retry-After, health/cart still available. Global/signup/login/expiry controls covered locally, not by saturating public service.
 - [x] Persistent outbound provider attempt guard implemented and unit-tested. Enabled on Railway, owner reported Groq Free Plan and valid model preview. The daily/minute caps and cooldown are not guarantees of token spend.
 - [ ] Managed edge/WAF abuse controls and live provider quota exhaustion/fallback verification; not required to consume more free-provider requests merely to prove exhaustion. Document these limitations.
-- [x] Latest verified pre-documentation CI run [52048205475](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52048205475) at `2ce8ef22788b13669b2b15ac5802bc778c38c157`: tests, container and secret audit succeeded. 156 Python + 7 JavaScript local tests passed.
+- [x] Verified CI run [52090314296](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52090314296) at `88aff835bf0df049bf21f8ba3b5e75dc84dce53a`: tests, container and secret audit succeeded. 172 Python + 17 JavaScript local tests passed. Railway active release matched; public health and fresh demo weather-to-preview/decline, empty order history and logout verified. Repeat hosted HTTP scripts blocked by shell network restrictions.
 - [x] README setup, `.env.example`, isolated test login instructions, exact contracts, feature status, actual eval metrics, limitations and AI usage log updated.
 - [x] ARCHITECTURE.md contains system diagram, data model, trust boundaries, consent flow and trade-offs; DEPLOYMENT.md and SECURITY.md updated with evidence.
 
@@ -48,12 +48,12 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 
 - [x] Historical full-history/checkout secret audit at `c484a6f525af44aba2744894fc079ddb0f707574` (run 52028628051): 83 reachable commits, 222 blobs, zero custom and Gitleaks findings.
 - [x] Repeat audit at `c93ec74c24f034ee358d8655fcccbc2c3ede1045` (run 52036898360): 95 commits, 253 blobs, zero custom and Gitleaks findings.
-- [x] Latest verified pre-documentation audit at `2ce8ef22788b13669b2b15ac5802bc778c38c157` (run 52048205475): 152 reachable commits, 310 unique blobs, zero custom and Gitleaks git/dir findings.
+- [x] Verified release audit at `88aff835bf0df049bf21f8ba3b5e75dc84dce53a` (run 52090314296): 183 reachable commits, 371 unique blobs, zero custom and Gitleaks git/dir findings.
 - [x] Owner's publication decision: retain the challenge dataset needed by the app and evaluations; remove the two optional overview/scoring DOCX reference files from the current source tree. Original dataset IDs and attribution are retained.
 - [ ] Confirm organizer-specific redistribution restrictions and owner acceptance of historical document metadata before publication. The DOCX files remain in older commits; removing them from the current source tree does not erase history. The public-repository requirement is not a claim of unrestricted reuse.
 - [x] Repository creation time verified via authenticated GitHub REST metadata: `2026-12-26T13:26:26Z` (26 Dec 2026, 18:56:26 IST). Organizer's Round 2 notification, subject "Round 2 is live. Your brief is ready", received `2026-12-21T06:19:04Z` (21 Dec 2026, 11:49:04 IST), explicitly confirmed the brief was live. Repository creation is later than this notification; exact portal unlock instant is not separately available. No private email link or account details are published.
 - [ ] Verify CI and complete full reachable-history and current-checkout secret audit on actual final release commit. Pattern-based scan is not proof of absence of all sensitive data.
-- [ ] Make repository public only after the owner confirms publication permissions, unlock timestamp and final audit.
+- [x] GitHub REST metadata on 27 Dec confirmed the owner had made the repository public (`private: false`). Organizer redistribution permission confirmation remains a separate open item.
 - [ ] Recheck public repository, exact live link in incognito, MCP endpoint and submission fields at final release. Submit before official deadline.
 
-The live evaluation deployment is public; repository visibility remains private until publication gates are satisfied. The above evidence is reproducible but does not substitute for the organizer's hidden tests or the owner's walkthrough.
+The live evaluation deployment and GitHub repository are public; redistribution permission confirmation and final submission checks remain open. The above evidence is reproducible but does not substitute for the organizer's hidden tests or the owner's walkthrough.
