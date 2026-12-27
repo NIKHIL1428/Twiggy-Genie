@@ -22,7 +22,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Time-of-day suggestions implemented; owner screenshot showed hosted breakfast suggestions. Clickable suggestion cards implemented.
 - [x] Weather suggestions implemented with Open-Meteo and cache/fallback unit tests.
 - [x] Hosted browser displayed actual Open-Meteo response, attribution, eligible vegetarian picks under ₹300 and an empty bag (2026-12-27; synthetic demo).
-- [ ] Run independent hosted `python -m scripts.weather_smoke --base https://twiggy-genie-production-3d654f98.up.railway.app` to validate catalogue constraints and zero LLM calls.
+- [x] Owner's final hosted `python -m scripts.weather_smoke --base https://twiggy-genie-production-3d654f98.up.railway.app` passed diet, allergens, budget, ETA and consent with zero LLM calls, plus live Bengaluru Open-Meteo response (22 C, mild) and attribution.
 - [x] Hinglish aliases and browser speech recognition/read-aloud implemented and mock-tested.
 - [ ] Separately verify real microphone and read-aloud on a supported device/browser.
 - [x] Group orders implemented; hosted HTTP membership, contribution, host transfer and consent boundary passed.
@@ -40,7 +40,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Three hosted application ingress probe checks passed: oversized body 413, 21st deterministic chat 429 with Retry-After, health/cart still available. Global/signup/login/expiry controls covered locally, not by saturating public service.
 - [x] Persistent outbound provider attempt guard implemented and unit-tested. Enabled on Railway, owner reported Groq Free Plan and valid model preview. The daily/minute caps and cooldown are not guarantees of token spend.
 - [ ] Managed edge/WAF abuse controls and live provider quota exhaustion/fallback verification; not required to consume more free-provider requests merely to prove exhaustion. Document these limitations.
-- [x] Verified CI run [52090314296](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52090314296) at `88aff835bf0df049bf21f8ba3b5e75dc84dce53a`: tests, container and secret audit succeeded. 172 Python + 17 JavaScript local tests passed. Railway active release matched; public health and fresh demo weather-to-preview/decline, empty order history and logout verified. Repeat hosted HTTP scripts blocked by shell network restrictions.
+- [x] Verified CI run [52090314296](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52090314296) at `88aff835bf0df049bf21f8ba3b5e75dc84dce53a`: tests, container and secret audit succeeded. 172 Python + 17 JavaScript local tests passed. Railway active release matched; public health and fresh demo weather-to-preview/decline, empty order history and logout verified. Owner subsequently reran hosted deployment/auth, all 17 adversarial MCP checks and weather smoke successfully.
 - [x] README setup, `.env.example`, isolated test login instructions, exact contracts, feature status, actual eval metrics, limitations and AI usage log updated.
 - [x] ARCHITECTURE.md contains system diagram, data model, trust boundaries, consent flow and trade-offs; DEPLOYMENT.md and SECURITY.md updated with evidence.
 
@@ -52,7 +52,7 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Owner's publication decision: retain the challenge dataset needed by the app and evaluations; remove the two optional overview/scoring DOCX reference files from the current source tree. Original dataset IDs and attribution are retained.
 - [ ] Confirm organizer-specific redistribution restrictions and owner acceptance of historical document metadata before publication. The DOCX files remain in older commits; removing them from the current source tree does not erase history. The public-repository requirement is not a claim of unrestricted reuse.
 - [x] Repository creation time verified via authenticated GitHub REST metadata: `2026-12-26T13:26:26Z` (26 Dec 2026, 18:56:26 IST). Organizer's Round 2 notification, subject "Round 2 is live. Your brief is ready", received `2026-12-21T06:19:04Z` (21 Dec 2026, 11:49:04 IST), explicitly confirmed the brief was live. Repository creation is later than this notification; exact portal unlock instant is not separately available. No private email link or account details are published.
-- [ ] Verify CI and complete full reachable-history and current-checkout secret audit on actual final release commit. Pattern-based scan is not proof of absence of all sensitive data.
+- [x] Latest application release and subsequent documentation commit `ec8946cd298016e12a4b0e0d7e1d20cf1a7e79a8` passed CI [52091117592](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52091117592): 184 reachable commits, 373 unique blobs, zero custom and Gitleaks git/dir findings. Recheck CI for this evidence-only revision before submission; pattern-based scans are not proof of absence of all sensitive data.
 - [x] GitHub REST metadata on 27 Dec confirmed the owner had made the repository public (`private: false`). Organizer redistribution permission confirmation remains a separate open item.
 - [ ] Recheck public repository, exact live link in incognito, MCP endpoint and submission fields at final release. Submit before official deadline.
 
