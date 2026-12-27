@@ -16,9 +16,9 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 
 - [x] G1: live tool trace and validated answer chunks; expandable collapsed activity. Not raw LLM token streaming.
 - [x] G2: preference memory implemented and unit-tested; owner observed exact remembered dish in hosted chat. Safe contextual clear/review and quantity flow implemented.
-- [ ] Separately retest latest `my usual` -> `order it` -> `3` on the live UI after quantity-context fix.
+- [x] Independent hosted retest: after delivery and a new conversation, `my usual` recalled the exact dish, `order it` asked portions, `3` previewed three portions at ₹276, decline placed no second order, and contextual `clear` emptied the cart (2026-12-27).
 - [x] G3: authenticated SSE cancellation/terminal and all five delivery stages observed; stored order history verified by persistence probe.
-- [ ] Final lifecycle smoke terminal/history PASS line and visual tracking card not independently reported.
+- [x] Independent hosted browser observed all five live tracking-card stages through Delivered without page refresh; stored order history showed the original DELIVERED order. The original lifecycle script's final PASS line was not separately supplied.
 - [x] Time-of-day suggestions implemented; owner screenshot showed hosted breakfast suggestions. Clickable suggestion cards implemented.
 - [x] Weather suggestions implemented with Open-Meteo and cache/fallback unit tests.
 - [x] Hosted browser displayed actual Open-Meteo response, attribution, eligible vegetarian picks under ₹300 and an empty bag (2026-12-27; synthetic demo).
