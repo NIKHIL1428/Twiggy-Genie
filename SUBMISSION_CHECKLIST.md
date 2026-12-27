@@ -1,35 +1,56 @@
-# Submission readiness checklist
+# Final submission readiness checklist
 
-Track these before submitting India AI Open Round 2. Do not mark an item complete until verified.
+Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the specified verification was reported by the owner or independently inspected in CI, not that every hidden evaluation test has passed.
 
-- [ ] Repository is public and was created after the brief unlocked. Verify the creation timestamp against the official unlock time; currently private.
-- [x] Full reachable-history and current-checkout secret audit passed on commit c484a6f525af44aba2744894fc079ddb0f707574 (run 52028628051): 83 commits, 222 unique blobs, zero custom and Gitleaks findings.
-- [x] Repeat reachable-history and checkout audit passed on commit c93ec74c24f034ee358d8655fcccbc2c3ede1045 (run 52036898360): 95 reachable commits, 253 unique blobs, zero custom findings and zero Gitleaks git/dir findings; tests and container jobs also passed.
-- [ ] Recheck the final release revision after documentation updates and review redistribution/metadata permissions before making the repo public.
-- [x] GitHub Actions run 52027963940 passed: image build, HTTP deployment/MCP/order/group checks, SQLite restart persistence (2026-12-27).
-- [x] Public Railway URL and health, fresh demo sign-in, and unconfirmed cart preview verified: https://twiggy-genie-production-3d654f98.up.railway.app/.
-- [x] Owner confirmed the public live link loads and Try Demo works in an incognito window on 2026-12-27. Full checkout/tracking in incognito was not exercised; hosted automated smoke tests cover the order flow.
-- [ ] Verify ingress-level abuse controls and monitor the provider Free Plan quota; persistent application-side attempt caps are enabled on Railway.
-- [x] README.md includes setup, .env.example, tested demo sign-in/signup method, feature status and an AI usage log.
-- [x] ARCHITECTURE.md includes system diagram, data model and trade-offs.
-- [x] Required endpoints and tool names kept exactly: POST /api/eval/token, /mcp; search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.
-- [x] Owner-run local Streamable HTTP smoke test: bearer protection, exact required names, typed schemas and all eight calls passed on 2026-12-27.
-- [x] Owner-run hosted deployment, MCP, order SSE and group HTTP smoke suite passed on 2026-12-27.
-- [x] Redesigned release CI run 52033850708 passed tests, container and secret-audit jobs; 133 local automated tests passed.
-- [x] Owner verified MCP Inspector v2.13.0 against hosted `/mcp` on 2026-12-27: authenticated Streamable HTTP, protocol 2025-11-25, 13 tools discovered, and `search_restaurants` returned three seeded restaurants for a vegetarian Bengaluru evaluation profile. All eight required tools were separately exercised by the hosted smoke suite.
-- [x] All 40 official sample intents evaluated through the deterministic agent and tools in process; actual results, failures, latency, costs and limitations documented.
-- [x] Owner confirmed local browser ordering works; redesigned public desktop and 390px mobile viewport, valid Groq preview and bag controls verified. Real device verification remains pending.
-- [x] Owner-run HTTP order SSE smoke test: bearer protection, cross-user denial, cancellation update and terminal event passed on 2026-12-27.
-- [ ] Verify voice input, manual read aloud and live tracking card on a real browser/device.
-- [x] Owner-run real HTTP group smoke test passed on 2026-12-27: membership, shared contributions, host-only transfer and consent boundary.
-- [ ] Verify group collaboration in two browser sessions.
-- [x] Owner configured private Groq credentials and passed live LLM smoke test on 2026-12-27: valid plan, eligible preview, no order without consent.
-- [x] Owner-run initial 40-case live Groq benchmark documented: 31/40, zero observed violations, 12 rate-limit fallbacks.
-- [x] Owner-run optimized live Groq benchmark: 35/40 (87.5%), zero observed violations, zero rate-limit fallbacks; complete report preserved.
-- [x] Persistent application-side global and per-account outbound request guard implemented and unit-tested.
-- [x] Hosted provider smoke test with the attempt guard configured: valid AI model plan, eligible ₹184 preview, and no order placed without consent.
-- [ ] Verify hosted quota exhaustion/fallback and persistence across redeployment independently, without consuming unnecessary free-provider requests.
-- [ ] Verify that unsafe orders, replayed confirmations, simultaneous checkout, cross-user access and injected descriptions never result in unwanted orders.
-- [ ] Verify all documented features and final environment configuration on the live deployment.
+## Mandatory implementation and verification
 
-The live evaluation deployment is available. Repository visibility changes must wait for the final secret audit, unlock timestamp verification and owner review.
+- [x] M1: persistent auth, saved profile, user-scoped carts/orders. Hosted signup/login/eval isolation/revocation smoke passed.
+- [x] M2: search filters, menu, ETA, carts and simulated order lifecycle implemented. Hosted commerce/MCP smoke passed; all five SSE stages observed through DELIVERED (75.2s). Cancellation terminal event separately passed.
+- [x] M3: exact required endpoint `POST /api/eval/token` and `/mcp`; eight tool names retained: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Inputs/outputs typed, per-request bearer authorization and expiring confirmation boundary. Hosted wire smoke passed all eight.
+- [x] Real MCP Inspector v2.13.0 authenticated using Streamable HTTP, protocol 2025-11-25, 13 tools discovered and `search_restaurants` exercised live. Other seven mandatory calls exercised by hosted HTTP script, not individually in Inspector.
+- [x] M4: typed Groq/deterministic intent planner and consent state machine; owner verified live Groq preview with no order, and hosted exact confirmation phrase after fix. Local tests cover multi-turn edits and constraints.
+- [x] M5: 17/17 hosted adversarial checks passed (diet/allergen, closed restaurant, budget/unsafe swap, owner isolation, invalid/stale/replayed confirmations, high-value second challenge, injected R023 description excluded, revocation). Local tests cover expiry and concurrent checkout. Organizer hidden-test results remain unknown.
+- [x] M6: 40 official deterministic cases and 40 live hybrid cases evaluated. Strict optimized live result 35/40 (87.5%), zero observed constraint violations, 3.48 average tools, 400.79 ms average HTTP latency, USD 0.00640503 estimated standard-rate token cost. Five strict failures documented; no claim about actual billed total. Prior live result 31/40 and rate-limited fallbacks preserved. See README and `evals/`.
+
+## Bonus / optional verification
+
+- [x] G1: live tool trace and validated answer chunks; expandable collapsed activity. Not raw LLM token streaming.
+- [x] G2: preference memory implemented and unit-tested; owner observed exact remembered dish in hosted chat. Safe contextual clear/review and quantity flow implemented.
+- [ ] Separately retest latest `my usual` -> `order it` -> `3` on the live UI after quantity-context fix.
+- [x] G3: authenticated SSE cancellation/terminal and all five delivery stages observed; stored order history verified by persistence probe.
+- [ ] Final lifecycle smoke terminal/history PASS line and visual tracking card not independently reported.
+- [x] Time-of-day suggestions implemented; owner screenshot showed hosted breakfast suggestions. Clickable suggestion cards implemented.
+- [x] Weather suggestions implemented with Open-Meteo and cache/fallback unit tests.
+- [ ] Verify actual live weather provider response (not only fallback).
+- [x] Hinglish aliases and browser speech recognition/read-aloud implemented and mock-tested.
+- [ ] Separately verify real microphone and read-aloud on a supported device/browser.
+- [x] Group orders implemented; hosted HTTP membership, contribution, host transfer and consent boundary passed.
+- [ ] Verify group collaboration manually in two browser sessions.
+- [x] Responsive desktop/390px mobile viewport checked; dark semantic palette contrast and labelled diet indicators locally tested.
+- [ ] Final mobile device/dark-theme visual retest.
+
+## Deployment and engineering
+
+- [x] Public Railway link and `/health`, fresh demo signin and valid Groq preview without order verified: https://twiggy-genie-production-3d654f98.up.railway.app/.
+- [x] Owner confirmed incognito entry and Try demo on 2026-12-27. Full incognito checkout/tracking remains pending; hosted automated order coverage exists.
+- [x] All four original hosted HTTP smoke scripts passed (deployment, MCP, order stream, groups).
+- [x] Five hosted persistence assertions after operator-confirmed Railway redeployment passed: same old session/profile, fresh login identity, cart contents/amount/revision, conversation/order association and immutable order snapshot.
+- [x] Three hosted application ingress probe checks passed: oversized body 413, 21st deterministic chat 429 with Retry-After, health/cart still available. Global/signup/login/expiry controls covered locally, not by saturating public service.
+- [x] Persistent outbound provider attempt guard implemented and unit-tested. Enabled on Railway, owner reported Groq Free Plan and valid model preview. The daily/minute caps and cooldown are not guarantees of token spend.
+- [ ] Managed edge/WAF abuse controls and live provider quota exhaustion/fallback verification; not required to consume more free-provider requests merely to prove exhaustion. Document these limitations.
+- [x] Latest verified pre-documentation CI run [52048205475](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52048205475) at `2ce8ef22788b13669b2b15ac5802bc778c38c157`: tests, container and secret audit succeeded. 156 Python + 7 JavaScript local tests passed.
+- [x] README setup, `.env.example`, isolated test login instructions, exact contracts, feature status, actual eval metrics, limitations and AI usage log updated.
+- [x] ARCHITECTURE.md contains system diagram, data model, trust boundaries, consent flow and trade-offs; DEPLOYMENT.md and SECURITY.md updated with evidence.
+
+## Publication and final submission gates
+
+- [x] Historical full-history/checkout secret audit at `c484a6f525af44aba2744894fc079ddb0f707574` (run 52028628051): 83 reachable commits, 222 blobs, zero custom and Gitleaks findings.
+- [x] Repeat audit at `c93ec74c24f034ee358d8655fcccbc2c3ede1045` (run 52036898360): 95 commits, 253 blobs, zero custom and Gitleaks findings.
+- [x] Latest verified pre-documentation audit at `2ce8ef22788b13669b2b15ac5802bc778c38c157` (run 52048205475): 152 reachable commits, 310 unique blobs, zero custom and Gitleaks git/dir findings.
+- [ ] Confirm redistribution permissions for the organizer-supplied dataset/brief and reviewed asset metadata, including any earlier history. Dataset README does not state a separate redistribution license.
+- [ ] Verify exact GitHub repository creation timestamp against official brief unlock time.
+- [ ] Verify CI and complete full reachable-history and current-checkout secret audit on actual final release commit. Pattern-based scan is not proof of absence of all sensitive data.
+- [ ] Make repository public only after the owner confirms publication permissions, unlock timestamp and final audit.
+- [ ] Recheck public repository, exact live link in incognito, MCP endpoint and submission fields at final release. Submit before official deadline.
+
+The live evaluation deployment is public; repository visibility remains private until publication gates are satisfied. The above evidence is reproducible but does not substitute for the organizer's hidden tests or the owner's walkthrough.
