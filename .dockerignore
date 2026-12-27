@@ -17,7 +17,8 @@
 .venv
 node_modules
 tests
-scripts
+scripts/*
+!scripts/container_start.py
 evals
 *.docx
 *.md
