@@ -52,13 +52,13 @@ class ToolFacade:
         except KeyError:
             raise CartError("restaurant_not_found","Restaurant not found in your city",404)
 
-    def add_to_cart(self,user: Account,request: ToolAddInput) -> CartView:
+    def add_to_cart(self,user: Account,request: ToolAddInput,expected_revision: int|None=None) -> CartView:
         if request.restaurant_id is not None:
             dish=self.catalogue.catalogue.dishes.get(request.dish_id)
             if dish is None or dish.restaurant_id != request.restaurant_id:
                 raise CartError("dish_restaurant_mismatch","Dish does not belong to that restaurant",409)
         return self.cart.add(user.id,AddItem(dish_id=request.dish_id,quantity=request.quantity,
-                                            requirements=request.requirements))
+                                            requirements=request.requirements),expected_revision)
 
     def view_cart(self,user: Account) -> CartView:
         return self.cart.view(user.id)
