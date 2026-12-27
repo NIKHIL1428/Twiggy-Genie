@@ -35,6 +35,16 @@ class GenieAgent:
             usual_offer=state.pop("usual_offer",None)
             usual_order_request="?" not in request.message and normalized(request.message) in ("order it","order this","add it","add this","order that","add that")
             quantity_match=re.fullmatch(r"(?:make it |order )?([0-9]{1,6}|"+"|".join(NUMBER_WORDS)+r")(?: portions?| servings?| please)?",normalized(request.message)) if "?" not in request.message else None
+            # A spoken/typed option number is as explicit as clicking a server-issued choice.
+            choice_number=None
+            if "?" not in request.message:
+                match=re.fullmatch(r"(?:option|choice|number|select option|add option)\s+([1-9]|one|two|three)",normalized(request.message))
+                if match:
+                    choice_number=parse_number(match.group(1))
+                else:
+                    ordinal=re.fullmatch(r"(?:the )?(first|second|third)(?: one| option)?",normalized(request.message))
+                    if ordinal:
+                        choice_number={"first":1,"second":2,"third":3}[ordinal.group(1)]
             trace=[]
             order=None
             mode="deterministic"
@@ -70,18 +80,23 @@ class GenieAgent:
                 return preview()
             pending=state.get("pending")
             try:
-                if request.selection_id:
+                if request.selection_id or choice_number is not None:
                     # An explicit click may add exactly one server-issued choice, never place an order.
                     state.pop("pending",None)
                     state.pop("clarification_requirements",None)
                     planner_status="not_needed"
                     cart=tool("view_cart")
-                    selected=next((c for c in (choices or {}).get("options",[]) if c["selection_id"]==request.selection_id),None)
-                    if not selected or choices["expires_at"]<=time.time() or choices["cart_revision"]!=cart.revision:
+                    options=(choices or {}).get("options",[])
+                    selected=(next((c for c in options if c["selection_id"]==request.selection_id),None)
+                              if request.selection_id else options[choice_number-1] if choice_number<=len(options) else None)
+                    if not choices or choices["expires_at"]<=time.time() or choices["cart_revision"]!=cart.revision:
                         text="That suggestion is no longer current. Ask for fresh suggestions before adding food."
+                    elif not selected:
+                        state["choices"]=choices
+                        text=f"Please choose one of the current {len(options)} suggestions. Nothing has been added to your cart."
                     else:
                         req=Requirements.model_validate(choices["requirements"])
-                        tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req))
+                        tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req),cart.revision)
                         text=cart_after_edit()
                 elif usual_choice and "?" not in request.message and normalized(request.message) in ("clear","clear it","clear cart","clear the cart","clear my cart","review","review it","review cart","review the cart","review my cart"):
                     state.pop("pending",None)
@@ -315,22 +330,30 @@ class GenieAgent:
             max_price=remaining//plan.quantity if remaining is not None else None,
             max_eta_minutes=req.max_eta_minutes,min_spice=plan.min_spice,max_spice=plan.max_spice,
             limit=100,sort_by="price" if max_total is not None else "rating")
-        if meal:
-            # Recommendations also respect any stricter constraints on an existing cart.
-            rank={"nonveg":0,"eggetarian":1,"veg":2,"jain":3}
-            diets=cart.limits.diets+([req.diet] if req.diet else [])
-            eta_caps=[x for x in (req.max_eta_minutes,cart.limits.max_eta_minutes) if x is not None]
-            filters=filters.model_copy(update={"diet":max(diets,key=rank.get) if diets else None,
-                "max_eta_minutes":min(eta_caps) if eta_caps else None,"sort_by":"rating"})
+        # Every recommendation and order search observes existing cart limits.
+        rank={"nonveg":0,"eggetarian":1,"veg":2,"jain":3}
+        diets=cart.limits.diets+([req.diet] if req.diet else [])
+        eta_caps=[x for x in (req.max_eta_minutes,cart.limits.max_eta_minutes) if x is not None]
+        filters=filters.model_copy(update={"diet":max(diets,key=rank.get) if diets else None,
+            "max_eta_minutes":min(eta_caps) if eta_caps else None,"sort_by":"rating" if meal else filters.sort_by})
         rows=tool("search_restaurants",filters).restaurants
         candidates=[(r.restaurant,item) for r in rows for item in r.suggested_dishes
                     if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
+        alternative=False
+        if not candidates and (plan.query or plan.cuisine) and not meal:
+            # Relax only the food selector, never diet, allergen, budget, ETA or spice.
+            # Explicitly offer alternatives; do not put a substitute in the cart automatically.
+            alternative_rows=tool("search_restaurants",filters.model_copy(update={"query":None,"cuisine":None})).restaurants
+            candidates=[(r.restaurant,item) for r in alternative_rows for item in r.suggested_dishes
+                        if cart.restaurant_id is None or r.restaurant.id==cart.restaurant_id]
+            alternative=bool(candidates)
         if not candidates:
             if plan.quantity>1 and max_total:
                 return f"I cannot find {plan.quantity} portions that meet your INR {max_total} budget and safety restrictions. Would fewer portions work?",None
             return "I couldn't find that food within your diet, allergen, budget and delivery constraints. Would you like a safer alternative?",None
-        if plan.action=="search":
-            label="Here are some eligible options"
+        if plan.action=="search" or alternative:
+            label=("I couldn't find an exact match within your restrictions. Here are eligible alternatives (different dishes)"
+                   if alternative else "Here are some eligible options")
             if meal:
                 if weather_requested:
                     weather=self.weather.get(user.profile.city)
@@ -356,9 +379,9 @@ class GenieAgent:
                 price=i.dish.price,quantity=plan.quantity,eta_minutes=i.eta_minutes,veg_type=i.dish.veg_type) for r,i in candidates[:3]]
             state["choices"]={"options":[p.model_dump(mode="json") for p in picks],"requirements":req.model_dump(mode="json"),
                               "cart_revision":cart.revision,"expires_at":time.time()+300}
-            options="; ".join(f"{p.name} from {p.restaurant}, INR {p.price*p.quantity}, {p.eta_minutes} min" for p in picks)
+            options="; ".join(f"{n}. {p.name} from {p.restaurant}, INR {p.price*p.quantity}, {p.eta_minutes} min" for n,p in enumerate(picks,1))
             credit=" Weather data from Open-Meteo (https://open-meteo.com/en/license)." if weather else ""
-            return f"{label}: {options}. Which would you like? Nothing has been added to your cart."+credit,None
+            return f"{label}: {options}. Which would you like? Select a dish or say option 1, 2 or 3. Nothing has been added to your cart."+credit,None
         for restaurant,item in candidates:
             try:
                 tool("add_to_cart",ToolAddInput(dish_id=item.dish.id,restaurant_id=restaurant.id,
