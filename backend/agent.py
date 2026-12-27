@@ -2,8 +2,9 @@
 import threading
 import time
 import uuid
+import re
 from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
-from .agent_planner import RulePlanner,affirmation,rejection,normalized
+from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
@@ -31,6 +32,9 @@ class GenieAgent:
             state=convo.state
             choices=state.pop("choices",None)
             usual_choice=state.pop("usual_cart_choice",None)
+            usual_offer=state.pop("usual_offer",None)
+            usual_order_request="?" not in request.message and normalized(request.message) in ("order it","order this","add it","add this","order that","add that")
+            quantity_match=re.fullmatch(r"(?:make it |order )?([0-9]{1,6}|"+"|".join(NUMBER_WORDS)+r")(?: portions?| servings?| please)?",normalized(request.message)) if "?" not in request.message else None
             trace=[]
             order=None
             mode="deterministic"
@@ -91,6 +95,28 @@ class GenieAgent:
                         text="Your cart has been cleared. Say order my usual to preview your preferred dish."
                     else:
                         text="Here is your current cart, not your usual: "+cart_after_edit()
+                elif usual_offer and (usual_order_request or (usual_offer["stage"]=="quantity" and quantity_match)):
+                    state.pop("pending",None)
+                    state.pop("clarification_requirements",None)
+                    planner_status="not_needed"
+                    cart=tool("view_cart")
+                    if usual_offer["expires_at"]<=time.time() or cart.revision!=usual_offer["cart_revision"]:
+                        text="Your usual suggestion is no longer current. Say my usual again for a fresh suggestion."
+                    elif cart.items:
+                        state["usual_cart_choice"]={"cart_revision":cart.revision,"expires_at":time.time()+300}
+                        text="Your cart already contains food. Would you like to review or clear it before ordering your usual?"
+                    elif usual_order_request:
+                        usual_offer["stage"]="quantity"
+                        state["usual_offer"]=usual_offer
+                        text="How many portions of your usual would you like to order?"
+                    else:
+                        quantity=parse_number(quantity_match.group(1))
+                        if quantity is None:
+                            state["usual_offer"]=usual_offer
+                            text="Please choose between 1 and 100 portions of your usual."
+                        else:
+                            tool("add_to_cart",ToolAddInput(dish_id=usual_offer["dish_id"],quantity=quantity),cart.revision)
+                            text=cart_after_edit()
                 elif normalized(request.message) in ("clear","clear it","review","review it"):
                     state.pop("pending",None)
                     planner_status="not_needed"
@@ -221,7 +247,9 @@ class GenieAgent:
             if plan.action=="usual":
                 dish=choices[0]
                 restaurant=catalogue.restaurants[dish.restaurant_id]
-                return f"Your usual is {dish.name} from {restaurant.name}, currently INR {dish.price}. Say order my usual to preview one portion.",None
+                cart=tool("view_cart")
+                state["usual_offer"]={"dish_id":dish.id,"cart_revision":cart.revision,"expires_at":time.time()+300,"stage":"offered"}
+                return f"Your usual is {dish.name} from {restaurant.name}, currently INR {dish.price}. Say order it to choose portions, or order my usual to preview one portion.",None
             cart=tool("view_cart")
             if cart.items:
                 state["usual_cart_choice"]={"cart_revision":cart.revision,"expires_at":time.time()+300}
@@ -229,7 +257,7 @@ class GenieAgent:
             for dish in choices:
                 try:
                     tool("add_to_cart",ToolAddInput(dish_id=dish.id,restaurant_id=dish.restaurant_id,
-                                                   quantity=1,requirements=plan.requirements))
+                                                   quantity=1,requirements=plan.requirements),cart.revision)
                     return cart_after_edit(),None
                 except CartError:
                     continue
