@@ -337,6 +337,8 @@ See ARCHITECTURE.md for implementation decisions and the remaining project roadm
 - **AI assistance:** ChatGPT/Codex assisted with architecture, backend and frontend implementation, debugging, test/evaluation automation, deployment/security configuration and documentation. Antigravity provided an independent read-only QA audit.
 - **Runtime AI:** Optional Groq GPT-OSS 20B generates validated intent plans; authorization and consent are enforced in code.
 
+I remained actively involved throughout the project and retained final responsibility for design and implementation decisions, validation, and submission.
+
 Reported results distinguish manual, automated and provider-backed verification. No real credentials are included. The owner remains responsible for code review, walkthrough and submission terms.
 
 See [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) for final readiness gates.
