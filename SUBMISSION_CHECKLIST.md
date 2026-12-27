@@ -21,7 +21,8 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [ ] Final lifecycle smoke terminal/history PASS line and visual tracking card not independently reported.
 - [x] Time-of-day suggestions implemented; owner screenshot showed hosted breakfast suggestions. Clickable suggestion cards implemented.
 - [x] Weather suggestions implemented with Open-Meteo and cache/fallback unit tests.
-- [ ] Verify actual live weather provider response (not only fallback).
+- [x] Hosted browser displayed actual Open-Meteo response, attribution, eligible vegetarian picks under ₹300 and an empty bag (2026-12-27; synthetic demo).
+- [ ] Run independent hosted `python -m scripts.weather_smoke --base https://twiggy-genie-production-3d654f98.up.railway.app` to validate catalogue constraints and zero LLM calls.
 - [x] Hinglish aliases and browser speech recognition/read-aloud implemented and mock-tested.
 - [ ] Separately verify real microphone and read-aloud on a supported device/browser.
 - [x] Group orders implemented; hosted HTTP membership, contribution, host transfer and consent boundary passed.
