@@ -33,6 +33,17 @@ does not erase earlier commits. Do not weaken scanner rules to conceal a
 finding. Review any suspected false positive and document narrowly justified
 exceptions. Rerun the audit on the actual release commit before publication.
 
+## Verified audit evidence
+
+GitHub Actions [run 52028628051](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52028628051), commit c484a6f525af44aba2744894fc079ddb0f707574, 2026-12-27:
+
+- 83 reachable commits and 222 unique blobs inspected.
+- Custom historical audit: 0 findings.
+- Gitleaks Git history: 0 findings.
+- Gitleaks current checkout: 0 findings.
+
+This records the actual completed secret-audit job, not a guarantee of all secrets or a claim about later revisions. Rerun on the final release commit before publicity.
+
 ## Local verification
 
 In an up-to-date full clone:
