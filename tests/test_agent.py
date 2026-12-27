@@ -339,3 +339,65 @@ class AgentTests(unittest.TestCase):
         self.assertIsNone(reply.order)
         self.assertNotIn("synthetic private details",reply.model_dump_json())
         self.assertNotIn("fake-local-test-key",reply.model_dump_json())
+
+    def test_existing_order_tracking_followups_are_read_only_without_llm(self):
+        placed=self.chat("yes",self.chat("order something spicy under 300"))
+        oid=placed.order.order_id
+        from backend.llm_planner import CompatiblePlanner
+        def forbidden(_):
+            self.fail("Order tracking must not use a provider.")
+        self.agent.planner=CompatiblePlanner(self.agent.planner,"https://api.groq.com/openai/v1",
+            "openai/gpt-oss-20b","fake-local-test-key",forbidden)
+        # Fresh conversation: a sole existing order can be selected safely.
+        first=self.chat("hello in how much time I Wonder What You Did deliver to me")
+        for reply in (first,self.chat(oid.lower(),first),self.chat("I already ordered pani puri and already provided you its order id",first)):
+            self.assertEqual(reply.order.order_id,oid)
+            self.assertEqual(reply.provider_usage.attempts,0)
+            self.assertFalse(reply.cart.items)
+            self.assertFalse(reply.confirmation_required)
+            self.assertNotIn("place_order",[x.name for x in reply.trace])
+        self.assertEqual(len(self.facade.list_orders(self.user).orders),1)
+
+    def test_tracking_id_never_changes_cart_or_crosses_accounts(self):
+        placed=self.chat("yes",self.chat("order something spicy under 300"))
+        oid=placed.order.order_id
+        pending=self.chat("order something spicy under 300")
+        self.assertTrue(pending.confirmation_required)
+        lookup=self.chat(oid,pending)
+        self.assertEqual(lookup.order.order_id,oid)
+        self.assertEqual(lookup.cart,pending.cart)
+        self.assertFalse(lookup.confirmation_required)
+        self.assertIsNone(self.chat("yes",lookup).order)
+        stranger=self.account(diet="veg",budget=500)
+        denied=self.chat(oid,user=stranger)
+        self.assertIsNone(denied.order)
+        self.assertFalse(denied.cart.items)
+        self.assertIn("Order not found",denied.text)
+        self.assertEqual(denied.provider_usage.attempts,0)
+        self.assertFalse(self.facade.list_orders(stranger).orders)
+
+    def test_tracking_with_multiple_orders_asks_for_id(self):
+        a=self.chat("yes",self.chat("order something spicy under 300"))
+        b=self.chat("yes",self.chat("order something spicy under 300"))
+        self.assertNotEqual(a.order.order_id,b.order.order_id)
+        prompt=self.chat("When will my order arrive?")
+        self.assertIn("Which order ID",prompt.text)
+        self.assertIsNone(prompt.order)
+        answer=self.chat(a.order.order_id,prompt)
+        self.assertEqual(answer.order.order_id,a.order.order_id)
+        corrected=self.chat("I already ordered pani puri",answer)
+        self.assertEqual(corrected.order.order_id,a.order.order_id)
+        self.assertFalse(corrected.cart.items)
+        multiple=self.chat(a.order.order_id+" "+b.order.order_id,answer)
+        self.assertIn("one order ID",multiple.text)
+        self.assertIsNone(multiple.order)
+        negative=self.chat("don't cancel order "+a.order.order_id,answer)
+        self.assertNotEqual(negative.order.status,"CANCELLED")
+
+    def test_tracking_no_orders_or_malformed_id_is_safe(self):
+        for message in ("When will my order arrive?","O-123abcd"):
+            reply=self.chat(message)
+            self.assertIsNone(reply.order)
+            self.assertFalse(reply.cart.items)
+            self.assertFalse(reply.confirmation_required)
+            self.assertEqual(reply.provider_usage.attempts,0)

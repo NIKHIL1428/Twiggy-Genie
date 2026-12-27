@@ -31,6 +31,30 @@ def rejection(text:str) -> bool:
 def explicit_edit_request(text:str)->bool:
     return bool(re.match(r"^(?:please\s+)?(?:(?:don't|do not|never)\s+)?(?:make|change|set|quantity|swap|replace|remove|delete)\b",rewrite_hinglish(normalized(text))))
 
+def tracking_intent(text:str) -> Plan|None:
+    """Recognize existing-order lookups before food interpretation or model calls."""
+    s=rewrite_hinglish(normalized(text))
+    ids=list(dict.fromkeys("O-"+m[2:] for m in re.findall(r"\bo-[a-f0-9]{32}\b",s)))
+    if len(ids)>1:
+        return Plan(action="clarify",question="Please provide one order ID to track.")
+    # An explicit cancellation remains separate from a read-only lookup.
+    cancel=re.fullmatch(r"(?:please )?cancel (?:my |the )?order(?: (?:id )?o-[a-f0-9]{32})?(?: please)?",s)
+    if cancel and "?" not in text:
+        return Plan(action="cancel",order_id=ids[0] if ids else None)
+    if re.search(r"\bcancel\b.*\border\b",s) and not ids:
+        return Plan(action="clarify",question="To cancel an order, say cancel order followed by its ID. No order has been cancelled.")
+    if ids:
+        return Plan(action="track",order_id=ids[0])
+    if re.fullmatch(r"(?:order(?: id)?[: ]+)?o-[a-z0-9-]+",s):
+        return Plan(action="clarify",question="Please copy the full order ID from Your Orders.")
+    if (re.search(r"\b(?:track|status|where is)\b.*\border\b|\border\b.*\bstatus\b",s)
+        or re.search(r"\b(?:already|previously)\s+(?:ordered|placed an order)\b|\b(?:existing|previous|last) order\b",s)
+        or re.search(r"\b(?:when|how (?:much|long|soon)|what time)\b.*\b(?:deliver\w*|arriv\w*|reach)\b",s)
+        or re.search(r"\b(?:my order|my food|my delivery)\b.*\b(?:eta|arriv\w*|deliver\w*|where|how long)\b",s)):
+        return Plan(action="track")
+    return None
+
+
 def parse_number(value:str) -> int|None:
     if value.isdigit():
         number=int(value)
@@ -94,11 +118,9 @@ class RulePlanner:
             return Plan(action="preview")
         if s in ("clear cart","empty cart","remove everything","clear my cart"):
             return Plan(action="clear")
-        order_id=re.search(r"\bo-[a-f0-9]{32}\b",s)
-        if re.search(r"\b(?:track|status|where is)\b.*\border\b",s):
-            return Plan(action="track",order_id="O-"+order_id.group()[2:] if order_id else None)
-        if re.search(r"\bcancel\b.*\border\b",s):
-            return Plan(action="cancel",order_id="O-"+order_id.group()[2:] if order_id else None)
+        existing_order=tracking_intent(text)
+        if existing_order:
+            return existing_order
         edit_prefix=re.match(r"^(?:make|change|set|quantity|swap|replace|remove|delete)\b",s)
         if edit_prefix and "?" in text:
             return Plan(action="clarify",question="Which cart edit would you like to make? State the change directly.",requirements=req)

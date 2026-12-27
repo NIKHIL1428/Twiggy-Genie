@@ -4,7 +4,7 @@ import time
 import uuid
 import re
 from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
-from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS,explicit_edit_request
+from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS,explicit_edit_request,tracking_intent
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
@@ -99,6 +99,16 @@ class GenieAgent:
                         req=Requirements.model_validate(choices["requirements"])
                         tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req),cart.revision)
                         text=cart_after_edit()
+                elif (lookup:=tracking_intent(request.message)) is not None:
+                    # A status lookup never becomes a food order or cart edit, even
+                    # when another conversational prompt is outstanding.
+                    state.pop("pending",None)
+                    state.pop("clarification_requirements",None)
+                    planner_status="not_needed"
+                    if lookup.action=="clarify":
+                        text=lookup.question
+                    else:
+                        text,order=self._execute(lookup,state,tool,user,cart_after_edit)
                 elif usual_choice and "?" not in request.message and normalized(request.message) in ("clear","clear it","clear cart","clear the cart","clear my cart","review","review it","review cart","review the cart","review my cart"):
                     state.pop("pending",None)
                     state.pop("clarification_requirements",None)
@@ -277,11 +287,25 @@ class GenieAgent:
             return "Your cart has been cleared.",None
         if plan.action in ("track","cancel"):
             order_id=plan.order_id or state.get("last_order_id")
+            if not order_id and plan.action=="track":
+                # Auto-select only an unambiguous, authenticated account history.
+                history=tool("list_orders",2).orders
+                if len(history)==1:
+                    order_id=history[0].order_id
+                elif not history:
+                    return "You have no placed orders yet. Your Orders will show new orders after confirmation.",None
             if not order_id:
-                return "Which order ID would you like me to use?",None
+                return "Which order ID would you like me to use? Copy it from Your Orders.",None
             order=tool("track_order" if plan.action=="track" else "cancel_order",order_id)
             state["last_order_id"]=order.order_id
-            return f"Order {order.order_id}: {order.status}.",order
+            text=f"Order {order.order_id}: {order.status}."
+            if order.status=="DELIVERED":
+                text+=" Your demo order has been delivered."
+            elif order.status=="CANCELLED":
+                text+=" Your order is cancelled."
+            elif plan.action=="track":
+                text+=f" Original estimated delivery time: about {order.snapshot.cart.eta_minutes} minutes. Demo tracking uses an accelerated simulator."
+            return text,order
         if plan.action in ("usual","reorder_usual"):
             catalogue=self.facade.catalogue.catalogue
             history=tool("list_orders",100).orders
