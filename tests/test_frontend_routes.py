@@ -1,4 +1,5 @@
 """Socket-free assertions for web and streaming route wiring."""
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,7 @@ class FrontendRoutesTests(unittest.TestCase):
             response=routes["/"].endpoint()
             self.assertIsInstance(response,FileResponse)
             self.assertTrue(Path(response.path).is_file())
-            for asset in ("styles.css","stream.js","voice.js","groups.js","app.js"):
+            for asset in ("styles.css","design.css","stream.js","voice.js","groups.js","app.js","favicon.png","twiggy-logo-web.png","genie-bowl.jpg","bag.svg"):
                 self.assertTrue(Path(response.path).with_name(asset).is_file())
             for path in ("/api/genie/chat/stream","/api/genie/conversations/{conversation_id}","/api/orders/{order_id}/stream","/api/groups","/api/groups/join","/api/groups/{group_id}/transfer"):
                 self.assertTrue(routes[path].dependant.dependencies)
@@ -31,3 +32,16 @@ class FrontendRoutesTests(unittest.TestCase):
             reply=app.state.agent.chat(owner,ChatRequest(message="show cart"))
             with self.assertRaises(CartError):
                 app.state.agent.history(stranger,reply.conversation_id)
+
+    def test_design_preserves_all_frontend_control_bindings(self):
+        frontend=Path(__file__).resolve().parents[1]/"frontend"
+        html=(frontend/"index.html").read_text(encoding="utf-8")
+        ids=re.findall(r'\bid="([^"]+)"',html)
+        self.assertEqual(len(ids),len(set(ids)))
+        for script in ("app.js","groups.js"):
+            js=(frontend/script).read_text(encoding="utf-8")
+            self.assertFalse(set(re.findall(r'\$\("([^"]+)"\)',js))-set(ids))
+        for asset in re.findall(r'(?:src|href)="/assets/([^"]+)"',html):
+            self.assertTrue((frontend/asset).is_file(),asset)
+        self.assertIn("mobile-nav",html)
+        self.assertNotIn("Paneer Tikka Bowl",html)

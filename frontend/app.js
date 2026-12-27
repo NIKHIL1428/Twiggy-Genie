@@ -3,6 +3,60 @@ const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:0}).format(n);
 const state = {token: sessionStorage.getItem("twiggy-token"), conversation: sessionStorage.getItem("twiggy-conversation"), account:null, cart:null, stage:null, busy:false, authMode:"login"};
 let toastTimer;
+const recentKey="twiggy-recent-chats";
+let recentChats=[];
+try { recentChats=JSON.parse(sessionStorage.getItem(recentKey)||"[]"); if(!Array.isArray(recentChats)) recentChats=[]; } catch {}
+function renderRecent(){
+  const root=$("recentChats");
+  root.replaceChildren();
+  if(!recentChats.length){root.append(el("p","","No conversations yet"));return;}
+  for(const chat of recentChats){
+    if(!chat || typeof chat.id!=="string" || typeof chat.title!=="string")continue;
+    const button=el("button","recent-chat",chat.title);
+    button.type="button";button.title=chat.title;
+    button.setAttribute("aria-current",String(chat.id===state.conversation));
+    button.disabled=state.busy||!state.token;
+    button.onclick=()=>openRecent(chat.id);
+    root.append(button);
+  }
+}
+function rememberChat(id,title){
+  if(!id)return;
+  const old=recentChats.find(c=>c?.id===id);
+  recentChats=[{id,title:old?.title||title.slice(0,100)},...recentChats.filter(c=>c?.id!==id)].slice(0,6);
+  sessionStorage.setItem(recentKey,JSON.stringify(recentChats));renderRecent();
+}
+async function openRecent(id){
+  if(!state.token||state.busy||id===state.conversation)return;
+  state.busy=true;controls();
+  try{
+    const history=await api("/api/genie/conversations/"+encodeURIComponent(id));
+    stopTracking();voice.stop();voice.stopSpeaking();setConversation(id);
+    $("messages").replaceChildren();show("welcome",!history.messages.length);
+    history.messages.forEach(m=>{const bubble=appendMessage(m.role,m.text);if(m.role==="assistant")addReadAloud(bubble,m.text);});
+    renderCart(history.cart);setStage(history.confirmation_stage);
+    if(history.last_order)attachTracking(history.last_order,$("messages"));
+    if(history.messages[0]?.text)rememberChat(id,history.messages[0].text);
+  }catch(e){toast(e.message);}
+  finally{state.busy=false;controls();scrollChat();}
+}
+const shell=document.querySelector(".app-shell");
+let dark=false;try{dark=localStorage.getItem("twiggy-theme")==="dark";}catch{}
+function applyTheme(){
+  document.documentElement.dataset.theme=dark?"dark":"light";
+  $("themeToggle").setAttribute("aria-pressed",String(dark));
+  $("themeToggle").setAttribute("aria-label",dark?"Light theme":"Dark theme");
+  $("themeToggle").title=dark?"Light theme":"Dark theme";
+  $("themeToggle").textContent=dark?"☀":"☾";
+}
+$("themeToggle").onclick=()=>{dark=!dark;applyTheme();try{localStorage.setItem("twiggy-theme",dark?"dark":"light");}catch{}};
+applyTheme();
+$("toggleSidebar").onclick=()=>{
+  const collapsed=shell.classList.toggle("sidebar-collapsed");
+  $("toggleSidebar").setAttribute("aria-expanded",String(!collapsed));
+  $("toggleSidebar").setAttribute("aria-label",collapsed?"Expand sidebar":"Collapse sidebar");
+};
+
 const trackingCards=new Map();
 const voice=GenieVoice.createVoice({
   onDraft:text=>{
@@ -44,7 +98,7 @@ function setConversation(id) {
 }
 function resetSession() {
   stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);groupUI.reset();
-  state.token = null; state.account = null; state.cart = null; sessionStorage.removeItem("twiggy-token");
+  state.token = null; state.account = null; state.cart = null; recentChats=[];sessionStorage.removeItem(recentKey);renderRecent(); sessionStorage.removeItem("twiggy-token");
   setConversation(null); setStage(null); $("messages").replaceChildren(); show("welcome", true);
   $("accountName").textContent = "Guest"; $("accountCity").textContent = "Not signed in";
   $("locationText").textContent = "Choose your city"; renderCart(null);
@@ -106,6 +160,7 @@ async function loadAccount() {
       const history = await api("/api/genie/conversations/"+encodeURIComponent(state.conversation));
       $("messages").replaceChildren();
       history.messages.forEach(m=>{const bubble=appendMessage(m.role,m.text);if(m.role==="assistant")addReadAloud(bubble,m.text);});
+      if(history.messages[0]?.text)rememberChat(state.conversation,history.messages[0].text);
       renderCart(history.cart); setStage(history.confirmation_stage);
       if(history.last_order) attachTracking(history.last_order,$("messages"));
     } catch (error) { setConversation(null); setStage(null); toast(error.message); }
@@ -134,18 +189,20 @@ function setStage(stage) {
   $("confirmBtn").textContent = stage===2 ? "Confirm again" : "Confirm order";
 }
 function controls() {
-  for (const id of ["sendBtn","confirmBtn","declineBtn","newChat","mobileNewChat","logoutBtn","profileNav","mobileProfile"]) if ($(id)) $(id).disabled = state.busy || !state.token;
+  for (const id of ["sendBtn","confirmBtn","declineBtn","newChat","mobileNewChat","logoutBtn","profileNav","mobileProfile","locationButton","profileLogout"]) if ($(id)) $(id).disabled = state.busy || !state.token;
   $("micBtn").disabled=state.busy || !state.token || !voice.canRecognize;
   $("micBtn").title=voice.canRecognize?"Voice input (browser speech service)":"Voice input unavailable; type your message";
   $("reviewBtn").disabled = state.busy || !state.cart?.checkout_ready;
   $("clearCart").disabled = state.busy || !state.cart?.items.length;
   $("cartBody").querySelectorAll("button").forEach(b=>b.disabled=state.busy);
+  renderRecent();
 }
 function renderCart(cart) {
   if (state.cart && cart && state.cart.revision !== cart.revision) setStage(null);
   state.cart=cart;
   const lines=cart?.items || [], count=lines.reduce((n,x)=>n+x.quantity,0);
   $("cartCount").textContent = $("cartBadge").textContent = count;
+  $("mobileBagCount").textContent=count;$("mobileBagTotal").textContent=money(cart?.total||0);show("mobileBagSummary",count>0);$("mobileCart").setAttribute("aria-label","Open bag, "+count+" items");
   $("subtotal").textContent=money(cart?.subtotal||0); $("cartTotal").textContent=money(cart?.total||0);
   $("cartEta").textContent=cart?.eta_minutes != null ? cart.eta_minutes+" min" : "-";
   const body=$("cartBody"); body.replaceChildren();
@@ -209,7 +266,7 @@ async function sendMessage(text) {
       if (event==="tool") updateTrace(bubble.trace,data);
       if (event==="delta") { if (!streamed) bubble.text.textContent=""; streamed=true; bubble.text.append(document.createTextNode(data.text)); }
       if (event==="done") {
-        done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);
+        done=true; bubble.text.textContent=data.text; setConversation(data.conversation_id);rememberChat(data.conversation_id,text);
         renderCart(data.cart); setStage(data.confirmation_stage);
         if(data.planner_status!=="not_needed"){
           $("modeBadge").textContent=data.mode==="llm"?"AI planner":data.planner_status==="not_configured"?"Rule-based Genie":"Rule fallback";
@@ -272,11 +329,13 @@ $("declineBtn").onclick=()=>sendMessage("no");
 function newChat() {if(state.busy)return;stopTracking();voice.stop();voice.stopSpeaking();show("voiceStatus",false);setConversation(null);setStage(null);$("messages").replaceChildren();show("welcome",true);$("chatInput").focus();}
 $("newChat").onclick=newChat;
 if($("mobileNewChat"))$("mobileNewChat").onclick=newChat;
-$("chatNav").onclick=()=> $("chatInput").focus();
+$("chatNav").onclick=()=> $("chatInput").focus(); $("mobileChat").onclick=()=> $("chatInput").focus();
 $("logoutBtn").onclick=async()=>{if(state.busy)return;try{await api("/api/auth/logout","POST");resetSession();}catch(e){toast(e.message);}};
-function openCart() {$("cartPanel").classList.add("open");show("drawerOverlay",true);}
+function openCart() {if(matchMedia("(min-width:1024px)").matches){shell.classList.remove("cart-collapsed");return;} $("cartPanel").classList.add("open");show("drawerOverlay",true);}
 function closeCart() {$("cartPanel").classList.remove("open");show("drawerOverlay",false);}
-$("mobileCart").onclick=openCart; $("closeCart").onclick=closeCart; $("drawerOverlay").onclick=closeCart;
+$("mobileCart").onclick=openCart;$("mobileBagSummary").onclick=openCart; $("closeCart").onclick=()=>{if(matchMedia("(min-width:1024px)").matches){shell.classList.add("cart-collapsed");}else closeCart();}; $("drawerOverlay").onclick=closeCart;
+window.addEventListener("resize",()=>{if(matchMedia("(min-width:1024px)").matches)closeCart();});
+window.addEventListener("keydown",e=>{if(e.key==="Escape")closeCart();});
 function openProfile() {
   if(!state.account || state.busy)return;
   const p=state.account.profile;
@@ -284,7 +343,7 @@ function openProfile() {
   $("profileAllergens").value=p.allergens.join(", "); $("profileBudget").value=p.budget ?? "";
   show("profileError",false); $("profileDialog").showModal();
 }
-$("profileNav").onclick=openProfile; $("mobileProfile").onclick=openProfile;
+$("profileNav").onclick=openProfile; $("mobileProfile").onclick=openProfile; $("locationButton").onclick=openProfile; $("profileLogout").onclick=()=>{$("profileDialog").close();$("logoutBtn").click();};
 $("closeProfile").onclick=()=> $("profileDialog").close();
 $("profileForm").onsubmit=async e=>{
   e.preventDefault(); if(state.busy)return; state.busy=true;controls();

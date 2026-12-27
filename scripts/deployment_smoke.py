@@ -10,7 +10,7 @@ import urllib.request
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
-ASSETS=("styles.css","stream.js","voice.js","groups.js","app.js")
+ASSETS=("styles.css","design.css","stream.js","voice.js","groups.js","app.js","favicon.png","twiggy-logo-web.png","genie-bowl.jpg","bag.svg")
 
 
 def validated_base(base):
@@ -54,7 +54,7 @@ class Client:
 def run(base):
     client=Client(base)
     assert client.api("/health")=={"status":"ok"}
-    assert b"Genie | Twiggy" in client.request("/")
+    assert b"Twiggy Genie | Your food concierge" in client.request("/")
     for asset in ASSETS:
         assert client.request("/assets/"+asset),f"Empty asset: {asset}"
     profile={"diet":"veg","allergens":["peanut"],"city":"Delhi","budget":500}
