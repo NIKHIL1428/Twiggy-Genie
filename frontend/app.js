@@ -240,7 +240,9 @@ function appendMessage(role,text) {
   const message=el("article","message "+role);
   if (role==="assistant") {
     const textNode=el("div","assistant-text",text), trace=el("div","trace"), content=el("div","assistant-content");
-    content.append(textNode,trace); message.append(el("span","genie-avatar","G"),content);
+    const details=el("details","trace-details"),summary=el("summary","trace-summary","Tool activity");
+    details.hidden=true;details.append(summary,trace);
+    content.append(textNode,details); message.append(el("span","genie-avatar","G"),content);
     $("messages").append(message); scrollChat(); return {text:textNode,trace,content};
   }
   message.append(el("div","user-text",text)); $("messages").append(message); scrollChat(); return {};
@@ -258,6 +260,11 @@ function renderChoices(bubble,suggestions){
   // The structured cards already show all prices and names; keep the text intro concise.
   const intro=bubble.text.textContent.split(":",1)[0];
   bubble.text.textContent=intro+". Choose a dish to add to your bag.";
+  if(intro.includes("Open-Meteo")){
+    const credit=el("a","weather-credit","Weather data: Open-Meteo (CC BY 4.0)");
+    credit.href="https://open-meteo.com/en/license";credit.target="_blank";credit.rel="noopener noreferrer";
+    bubble.content.append(credit);
+  }
   const list=el("div","dish-choices");
   for(const dish of suggestions){
     const card=el("div","dish-choice"),info=el("div","dish-choice-info"),heading=el("div","dish-choice-heading");
@@ -277,6 +284,9 @@ function updateTrace(container,data) {
   chip.className="trace-chip "+data.status;
   chip.textContent=(data.status==="success"?"Done: ":data.status==="error"?"Failed: ":"Running: ")+data.name.replaceAll("_"," ");
   chip.title=data.summary || "";
+  const operations=[...container.children],completed=operations.filter(c=>c.dataset.status==="success").length,failed=operations.filter(c=>c.dataset.status==="error").length,running=operations.filter(c=>c.dataset.status==="running").length;
+  const details=container.parentElement;details.hidden=false;
+  details.querySelector("summary").textContent=[completed?completed+" completed":"",running?running+" running":"",failed?failed+" failed":""].filter(Boolean).join(" · ")+" — Tool activity";
 }
 async function sendMessage(text,selectionId=null) {
   text=text.trim();
