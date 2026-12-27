@@ -141,11 +141,13 @@ class CartService:
             profile = self.repository.profile(db, user_id)
             return self.snapshot(self.repository.load(db, user_id), profile)
 
-    def _mutate(self, user_id: str, mutation):
+    def _mutate(self, user_id: str, mutation, expected_revision: int|None=None):
         with self.repository.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             profile = self.repository.profile(db, user_id)
             old = self.repository.load(db, user_id)
+            if expected_revision is not None and old.revision!=expected_revision:
+                raise CartError("cart_changed","Your cart has changed; review it before clearing")
             quantities = dict(old.quantities)
             limits = CartLimits.model_validate(old.constraints)
             quantities, limits, validate = mutation(quantities, limits)
@@ -198,5 +200,5 @@ class CartService:
             return q, limits.tighten(request.requirements), True
         return self._mutate(user_id, change)
 
-    def clear(self, user_id: str) -> CartView:
-        return self._mutate(user_id, lambda q, limits: ({}, CartLimits(), False))
+    def clear(self, user_id: str, expected_revision: int|None=None) -> CartView:
+        return self._mutate(user_id, lambda q, limits: ({}, CartLimits(), False),expected_revision)
