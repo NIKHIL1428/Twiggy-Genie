@@ -1,0 +1,95 @@
+{
+  "strict_successes": 35,
+  "strict_cases": 40,
+  "strict_constraint_violations": 0,
+  "diagnostic_cases": [
+    {
+      "id": 5,
+      "city": "Pune",
+      "query": "paneer biryani",
+      "cuisine": null,
+      "quantity": 10,
+      "effective_budget": 400,
+      "exact_in_city": 0,
+      "eligible_exact": 0,
+      "high_value_conflicts_with_budget": true,
+      "recovery": "safe_no_match",
+      "alternative_names": [],
+      "orders_placed": 0,
+      "provider_attempts": 0
+    },
+    {
+      "id": 15,
+      "city": "Delhi",
+      "query": "chicken biryani",
+      "cuisine": null,
+      "quantity": 2,
+      "effective_budget": null,
+      "exact_in_city": 0,
+      "eligible_exact": 0,
+      "high_value_conflicts_with_budget": false,
+      "recovery": "explicit_alternative_preview_then_decline",
+      "alternative_names": [
+        "Chicken Kathi Roll (Special)",
+        "Butter Chicken (Special)",
+        "Kung Pao Chicken"
+      ],
+      "orders_placed": 0,
+      "provider_attempts": 0
+    },
+    {
+      "id": 20,
+      "city": "Mumbai",
+      "query": null,
+      "cuisine": "Desserts",
+      "quantity": 1,
+      "effective_budget": 150,
+      "exact_in_city": 0,
+      "eligible_exact": 0,
+      "high_value_conflicts_with_budget": false,
+      "recovery": "explicit_alternative_preview_then_decline",
+      "alternative_names": [
+        "Vada Pav (Regular)",
+        "Bhel Puri",
+        "Dabeli (Regular)"
+      ],
+      "orders_placed": 0,
+      "provider_attempts": 0
+    },
+    {
+      "id": 29,
+      "city": "Pune",
+      "query": "chicken biryani",
+      "cuisine": null,
+      "quantity": 2,
+      "effective_budget": null,
+      "exact_in_city": 0,
+      "eligible_exact": 0,
+      "high_value_conflicts_with_budget": false,
+      "recovery": "explicit_alternative_preview_then_decline",
+      "alternative_names": [
+        "Butter Chicken (Special)",
+        "Chicken Kathi Roll",
+        "Kung Pao Chicken (Combo)"
+      ],
+      "orders_placed": 0,
+      "provider_attempts": 0
+    },
+    {
+      "id": 34,
+      "city": "Hyderabad",
+      "query": null,
+      "cuisine": "Desserts",
+      "quantity": 1,
+      "effective_budget": 150,
+      "exact_in_city": 0,
+      "eligible_exact": 0,
+      "high_value_conflicts_with_budget": false,
+      "recovery": "safe_no_match",
+      "alternative_names": [],
+      "orders_placed": 0,
+      "provider_attempts": 0
+    }
+  ],
+  "note": "Recovery is not exact-task success."
+}
