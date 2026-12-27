@@ -33,7 +33,7 @@ async function openRecent(id){
     const history=await api("/api/genie/conversations/"+encodeURIComponent(id));
     stopTracking();voice.stop();voice.stopSpeaking();setConversation(id);
     $("messages").replaceChildren();show("welcome",!history.messages.length);
-    history.messages.forEach(m=>{const bubble=appendMessage(m.role,m.text);if(m.role==="assistant")addReadAloud(bubble,m.text);});
+    renderHistoryMessages(history);
     renderCart(history.cart);setStage(history.confirmation_stage);
     if(history.last_order)attachTracking(history.last_order,$("messages"));
     if(history.messages[0]?.text)rememberChat(id,history.messages[0].text);
@@ -159,7 +159,7 @@ async function loadAccount() {
     try {
       const history = await api("/api/genie/conversations/"+encodeURIComponent(state.conversation));
       $("messages").replaceChildren();
-      history.messages.forEach(m=>{const bubble=appendMessage(m.role,m.text);if(m.role==="assistant")addReadAloud(bubble,m.text);});
+      renderHistoryMessages(history);
       if(history.messages[0]?.text)rememberChat(state.conversation,history.messages[0].text);
       renderCart(history.cart); setStage(history.confirmation_stage);
       if(history.last_order) attachTracking(history.last_order,$("messages"));
@@ -195,6 +195,7 @@ function controls() {
   $("reviewBtn").disabled = state.busy || !state.cart?.checkout_ready;
   $("clearCart").disabled = state.busy || !state.cart?.items.length;
   $("cartBody").querySelectorAll("button").forEach(b=>b.disabled=state.busy);
+  $("messages").querySelectorAll(".choice-add").forEach(b=>b.disabled=state.busy||!state.token||b.dataset.expired==="true");
   renderRecent();
 }
 function renderCart(cart) {
@@ -227,6 +228,7 @@ function renderCart(cart) {
 }
 async function mutateCart(path, method, data) {
   if (state.busy) return;
+  retireChoices();
   state.busy=true; controls();
   try { renderCart(await api(path,method,data)); setStage(null); }
   catch (e) { toast(e.message); }
@@ -243,6 +245,31 @@ function appendMessage(role,text) {
   }
   message.append(el("div","user-text",text)); $("messages").append(message); scrollChat(); return {};
 }
+function retireChoices(){
+  $("messages").querySelectorAll(".choice-add").forEach(b=>{b.dataset.expired="true";b.disabled=true;});
+}
+function renderHistoryMessages(history){
+  let last=null;
+  for(const m of history.messages){const bubble=appendMessage(m.role,m.text);if(m.role==="assistant"){addReadAloud(bubble,m.text);last=bubble;}}
+  if(last)renderChoices(last,history.suggestions);
+}
+function renderChoices(bubble,suggestions){
+  if(!Array.isArray(suggestions)||!suggestions.length)return;
+  // The structured cards already show all prices and names; keep the text intro concise.
+  const intro=bubble.text.textContent.split(":",1)[0];
+  bubble.text.textContent=intro+". Choose a dish to add to your bag.";
+  const list=el("div","dish-choices");
+  for(const dish of suggestions){
+    const card=el("div","dish-choice"),info=el("div","dish-choice-info"),heading=el("div","dish-choice-heading");
+    heading.append(el("span","food-dot "+(dish.veg_type==="veg"?"":"nonveg")),el("strong","",dish.name));
+    info.append(heading,el("small","",dish.restaurant),el("small","",money(dish.price*dish.quantity)+(dish.quantity>1?" · "+dish.quantity+" portions":"")+" · "+dish.eta_minutes+" min"));
+    const button=el("button","choice-add","Add to bag");button.type="button";
+    button.setAttribute("aria-label","Add "+dish.quantity+" "+dish.name+" from "+dish.restaurant+" to bag");
+    button.onclick=()=>sendMessage("Add "+dish.quantity+" × "+dish.name+" from "+dish.restaurant,dish.selection_id);
+    card.append(info,button);list.append(card);
+  }
+  bubble.content.append(list);controls();
+}
 function updateTrace(container,data) {
   let chip = [...container.children].reverse().find(x=>x.dataset.name===data.name && x.dataset.status==="running");
   if (!chip || data.status==="running") {chip=el("span","trace-chip"); container.append(chip);}
@@ -251,15 +278,16 @@ function updateTrace(container,data) {
   chip.textContent=(data.status==="success"?"Done: ":data.status==="error"?"Failed: ":"Running: ")+data.name.replaceAll("_"," ");
   chip.title=data.summary || "";
 }
-async function sendMessage(text) {
+async function sendMessage(text,selectionId=null) {
   text=text.trim();
   if (!text || state.busy || !state.token) return;
   voice.stop();voice.stopSpeaking();show("voiceStatus",false);
+  retireChoices();
   state.busy=true; controls(); $("chatInput").value=""; setStage(null);
   appendMessage("user",text); const bubble=appendMessage("assistant","Thinking...");
   let done=false, streamed=false;
   try {
-    const response=await request("/api/genie/chat/stream", {method:"POST",body:JSON.stringify({message:text,conversation_id:state.conversation})});
+    const response=await request("/api/genie/chat/stream", {method:"POST",body:JSON.stringify({message:text,conversation_id:state.conversation,...(selectionId?{selection_id:selectionId}:{})})});
     if (!response.body) throw new Error("Streaming unavailable");
     const reader=response.body.getReader(), decoder=new TextDecoder();
     const parser=GenieStream.createParser((event,data)=>{
@@ -273,6 +301,7 @@ async function sendMessage(text) {
           $("modeBadge").title=data.planner_status==="provider_ok"?"Valid model plan":"Planner: "+(data.planner_status||"deterministic");
         }
         addReadAloud(bubble,data.text);
+        renderChoices(bubble,data.suggestions);
         if(data.order) attachTracking(data.order,bubble.content);
       }
       if (event==="error") throw new Error(data.message || "Chat failed");
