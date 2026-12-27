@@ -103,7 +103,7 @@ class CompatiblePlanner:
 
         fallback=self.rules.plan(text)
         # Transaction-changing intents and exact approvals are handled by deterministic code.
-        if fallback.action in ("quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual","meal_suggestion"):
+        if fallback.action in ("quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual","meal_suggestion","weather_suggestion"):
             return fallback,"deterministic","not_needed",usage
         schema=Plan.model_json_schema()
         context={k:profile.model_dump()[k] for k in ("diet","allergens","city","budget")}
