@@ -63,6 +63,29 @@ class AgentTests(unittest.TestCase):
         self.assertIsNone(c.order)
         self.assertIsNone(self.chat("yes but add another item",c).order)
 
+    def test_confirm_the_order_after_clarification(self):
+        a=self.chat("order something under 300")
+        self.assertFalse(a.confirmation_required)
+        b=self.chat("spicy",a)
+        self.assertTrue(b.confirmation_required,b.text)
+        self.assertLessEqual(b.cart.total,300)
+        c=self.chat("confirm the order",b)
+        self.assertEqual(c.order.status,"PLACED")
+        self.assertEqual(c.provider_usage.attempts,0)
+        self.assertIsNone(self.chat("confirm my order",c).order)
+
+    def test_approval_question_and_no_preview_do_not_place_order(self):
+        a=self.chat("something spicy under 300")
+        self.assertTrue(a.confirmation_required)
+        b=self.chat("confirm the order?",a)
+        self.assertIsNone(b.order)
+        c=self.chat("confirm my order",b)
+        self.assertIsNone(c.order)
+        self.assertIn("checkout",c.text)
+        d=self.chat("checkout",c)
+        self.assertTrue(d.confirmation_required)
+        self.assertEqual(self.chat("confirm my order",d).order.status,"PLACED")
+
     def test_allergy_refusal_and_no_order(self):
         user=self.account(allergens=["shellfish"])
         a=self.chat("I want prawn curry",user=user)
@@ -76,10 +99,10 @@ class AgentTests(unittest.TestCase):
         # Quantity edit creates a preview for the existing high-value cart.
         a=self.chat("make it ten",user=user)
         self.assertEqual(a.confirmation_stage,1)
-        b=self.chat("yes",a,user)
+        b=self.chat("confirm the order",a,user)
         self.assertEqual(b.confirmation_stage,2)
         self.assertIsNone(b.order)
-        c=self.chat("yes",b,user)
+        c=self.chat("confirm my order",b,user)
         self.assertEqual(c.order.status,"PLACED")
 
     def test_negative_and_unknown_confirmation_never_place(self):
