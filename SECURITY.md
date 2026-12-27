@@ -1,0 +1,55 @@
+# Security and pre-publication audit
+
+This repository is an evaluation simulator. Never use real delivery addresses,
+payment data, personal customer data, or real merchant accounts in its tests.
+Do not post access tokens, Groq keys or private security findings in public
+issues. Report them privately to the repository owner.
+
+## Full-history release gate
+
+The Actions secret-audit job checks out full reachable history (not a shallow
+checkout) without persisting its GitHub credentials. It runs:
+
+1. A read-only Git snapshot audit of every reachable commit, unique blob, and
+   historical path. This checks common credential formats, secret-file names,
+   embedded SQLite files, and Office ZIP members without extracting files.
+2. Gitleaks v8.30.1 on reachable Git patches and the current checkout, with
+   fully redacted output and no network inside the scanner container. It reports
+   rule names and commit references, not secret values; raw temporary reports
+   and logs are discarded.
+
+The local development working copy may have only the original two commits.
+A local scan of that clone does not verify the remote history. The CI job
+requires at least 80 reachable commits to catch a stale or incomplete checkout.
+The audit does not scan unrelated repositories, deleted/unreachable refs,
+external secret stores, provider account data, or encrypted/protected content.
+It is pattern/entropy based, not proof of the absence of all secrets or PII.
+Review brief/dataset redistribution permission and any sensitive metadata
+before making the repo public.
+
+If any finding is real, rotate/revoke the secret first, remove it from current
+files, and coordinate any history rewrite with the owner; a deleted file alone
+does not erase earlier commits. Do not weaken scanner rules to conceal a
+finding. Review any suspected false positive and document narrowly justified
+exceptions. Rerun the audit on the actual release commit before publication.
+
+## Local verification
+
+In an up-to-date full clone:
+
+```powershell
+python -m scripts.audit_history --require-commits 80
+```
+
+This will exit nonzero if history is incomplete or a finding needs review.
+Never paste raw secret values or unredacted scanner output into chat.
+
+## Deployment and abuse
+
+Use HTTPS, a private provider key stored only in host secret settings, a
+single replica with persistent storage, strict MCP host/origin allowlists,
+and the persistent outbound provider attempt guard. The guard limits requests
+but does not guarantee no token-quota exhaustion or no charges. See
+DEPLOYMENT.md for deployment-specific checks. The public evaluation token
+endpoint intentionally creates isolated test accounts; verify ingress limits
+before enabling a shared provider key.

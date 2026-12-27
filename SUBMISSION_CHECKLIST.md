@@ -3,8 +3,8 @@
 Track these before submitting India AI Open Round 2. Do not mark an item complete until verified.
 
 - [ ] Repository is public and was created after the brief unlocked. Verify the creation timestamp against the official unlock time; currently private.
-- [ ] No secrets in the repo or its history. Run a full tracked-file and historical secret scan before making public.
-- [ ] Container build, persistent storage and deployment smoke checks pass on a Docker-enabled host.
+- [ ] No secrets in the repo or its history. Full-history audit job added; confirm successful run on release commit and review any findings before public visibility. See SECURITY.md.
+- [x] GitHub Actions run 52027963940 passed: image build, HTTP deployment/MCP/order/group checks, SQLite restart persistence (2026-12-27).
 - [ ] Live link works in an incognito window. Deploy, then verify anonymous entry, test login and user flow.
 - [ ] Verify provider abuse controls before enabling a private LLM key on a public deployment.
 - [ ] README.md includes setup, .env.example, tested logins, feature status and an accurate AI usage log.

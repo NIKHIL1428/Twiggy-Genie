@@ -40,7 +40,7 @@ Then open the live URL in an incognito window. Try guest entry, signup/login usi
 
 ## CI
 
-The GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine. The first CI run failed before jobs started; a job-level temporary path expression was corrected. Container verification remains pending until a successful CI or Docker run.
+The GitHub Actions workflow runs Python and JavaScript tests, builds the container, runs the four HTTP smoke scripts, checks SQLite state survives restart, and removes its temporary container. It intentionally has no Groq secrets and does not run the live LLM benchmark. Local Docker is not installed on the current development machine. The corrected GitHub Actions [run 52027963940](https://github.com/NIKHIL1428/Twiggy-Genie/actions/runs/52027963940) passed Python/JavaScript tests, image build, public entry and HTTP smoke checks, and SQLite restart persistence. Hosted deployment is still pending.
 
 ## Final release gate
 
