@@ -28,7 +28,8 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Group orders implemented; hosted HTTP membership, contribution, host transfer and consent boundary passed.
 - [x] Hosted group collaboration verified in two fresh independent browser sessions: invite/join, ₹187 each, ₹374 synchronized total, host-only transfer, locked group, isolated personal bag, preview/decline and empty order history (2026-12-27).
 - [x] Responsive desktop/390px mobile viewport checked; dark semantic palette contrast and labelled diet indicators locally tested.
-- [ ] Final mobile device/dark-theme visual retest.
+- [x] Hosted responsive visual review at 1440×900 light/dark, 390×844 dark and 360×800 light: readable vegetarian icons, prices, suggestion cards, preview/decline and mobile bag.
+- [ ] Retest deployed mobile drawer focus/inert/Tab/Escape fix (local regression tests passed); physical-device and non-vegetarian/egg icon visual checks remain separate.
 
 ## Deployment and engineering
 
