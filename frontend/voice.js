@@ -4,18 +4,32 @@
     const Engine=env.SpeechRecognition || env.webkitSpeechRecognition;
     const synthesizer=env.speechSynthesis;
     const Utterance=env.SpeechSynthesisUtterance;
+    const canLocal=!!Engine && typeof Engine.available==="function" && typeof Engine.install==="function";
     let active=null,spoken=null;
     // Each recognition has its own identity. Aborted or late events cannot change a new draft.
     function stop(){
       const current=active; active=null;
       if(current){ try{current.abort();}catch{} onState("idle"); }
     }
-    function start(lang="en-IN"){
+    async function localAvailability(lang="en-US"){
+      if(!canLocal)return "unavailable";
+      try{return await Engine.available({langs:[lang],processLocally:true});}catch{return "unavailable";}
+    }
+    async function installLocal(lang="en-US"){
+      if(!canLocal)return false;
+      try{return (await Engine.install({langs:[lang],processLocally:true}))===true;}catch{return false;}
+    }
+    function start(lang="en-IN",local=false){
       if(!Engine){onError("Voice input is not supported in this browser. You can type instead.");return false;}
       if(active){stop();return false;}
       let recognizer;
       try{
         recognizer=new Engine();
+        if(local){
+          if(!canLocal||!("processLocally" in recognizer)){onError("On-device recognition is not supported in this browser.","local-unavailable");return false;}
+          recognizer.processLocally=true;
+          if(recognizer.processLocally!==true){onError("Could not enable on-device recognition.","local-unavailable");return false;}
+        }
         recognizer.lang=lang;recognizer.continuous=false;
         recognizer.interimResults=false;recognizer.maxAlternatives=1;
         active=recognizer;
@@ -32,8 +46,8 @@
         recognizer.onerror=event=>{
           if(active!==recognizer)return;
           active=null;onState("idle");
-          const messages={"not-allowed":"Microphone permission was denied.","service-not-allowed":"Speech recognition service is unavailable.","no-speech":"No speech detected. Try again.","audio-capture":"No usable microphone found.","network":"Speech recognition could not connect."};
-          if(event.error!=="aborted")onError(messages[event.error]||"Voice recognition failed.");
+          const messages={"not-allowed":"Microphone permission was denied. Allow microphone access in browser site settings.","service-not-allowed":"Speech recognition service is unavailable.","no-speech":"No speech detected. Try again.","audio-capture":"No usable microphone found.","network":"Speech recognition could not connect to the browser's service."};
+          if(event.error!=="aborted")onError(messages[event.error]||"Voice recognition failed.",local?"local-unavailable":event.error);
         };
         recognizer.onend=()=>{if(active===recognizer){active=null;onState("idle");}};
         onState("starting");recognizer.start();return true;
@@ -58,7 +72,7 @@
       try{synthesizer.speak(utterance);return true;}
       catch{finish();onError("Could not read this response aloud.");return false;}
     }
-    return {canRecognize:!!Engine,canSpeak:!!(synthesizer&&Utterance),start,stop,speak,stopSpeaking,
+    return {canRecognize:!!Engine,canSpeak:!!(synthesizer&&Utterance),canLocal,start,stop,speak,stopSpeaking,localAvailability,installLocal,
             get listening(){return !!active;},get speaking(){return !!spoken;}};
   }
   const api={createVoice};

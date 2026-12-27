@@ -79,8 +79,45 @@ const voice=GenieVoice.createVoice({
       show("voiceStatus",false);
     }
   },
-  onError:message=>{ $("voiceStatus").textContent=message;show("voiceStatus",true); }
+  onError:(message,code)=>{ showVoiceError(message,code); }
 });
+function showVoiceError(message,code){
+  const status=$("voiceStatus");status.textContent=message;show("voiceStatus",true);
+  if(!["network","service-not-allowed","local-unavailable"].includes(code))return;
+  status.append(el("span","voice-help"," You can use keyboard dictation (Windows + H on a PC, or your phone keyboard mic)."));
+  if(!voice.canLocal||code==="local-unavailable")return;
+  // On-device processing is optional and never downloads a pack or opens the mic automatically.
+  const lang="en-US";
+  function action(label,handler){
+    const button=el("button","voice-fallback",label);button.type="button";
+    button.onclick=async()=>{
+      if(state.busy||!state.token||voice.listening)return;
+      const token=state.token;button.disabled=true;
+      const current=()=>button.isConnected&&!status.classList.contains("hidden")&&state.token===token&&!state.busy;
+      try{await handler(current,button);}finally{if(button.isConnected)button.disabled=false;}
+    };status.append(button);return button;
+  }
+  function ready(current,button){
+    if(!current())return;button.remove();
+    status.append(el("span","voice-help"," On-device English (US) is ready."));
+    action("Start local mic",()=>{voice.stopSpeaking();voice.start(lang,true);});
+  }
+  action("Check on-device voice",async(current,button)=>{
+    const availability=await voice.localAvailability(lang);
+    if(!current())return;
+    if(availability==="available"){ready(current,button);return;}
+    button.remove();
+    if(availability==="downloadable"||availability==="downloading"){
+      status.append(el("span","voice-help"," Your browser needs an English (US) speech pack."));
+      action("Install voice pack",async(isCurrent,installButton)=>{
+        const installed=await voice.installLocal(lang);
+        if(!isCurrent())return;
+        if(installed)ready(isCurrent,installButton);
+        else{installButton.remove();status.append(el("span","voice-help"," The speech pack could not be installed. Use keyboard dictation instead."));}
+      });
+    }else status.append(el("span","voice-help"," On-device speech is unavailable in this browser."));
+  });
+}
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;

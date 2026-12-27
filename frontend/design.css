@@ -112,6 +112,9 @@ body{font-size:14px}
 .confirmation .confirmation-items{color:var(--ink);font-weight:600}
 .confirmation-expiry{display:block;color:var(--muted);font-size:11px;margin-top:5px;font-variant-numeric:tabular-nums}
 .confirmation-expiry:empty{display:none}
+.voice-help{color:var(--muted)}
+.voice-fallback{display:inline-block;margin:4px 0 2px 8px;min-height:36px;padding:5px 10px;border:1px solid var(--control-line,var(--line));border-radius:9px;background:var(--paper);color:var(--green);font:inherit;font-weight:700;cursor:pointer}
+.voice-fallback:disabled{opacity:.6;cursor:wait}
 .confirmation[data-kind=expired]{background:var(--rail)}
 .confirm-actions button{min-height:44px;white-space:nowrap}
 @media(max-width:480px){.confirm-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.confirmation .confirmation-items{font-size:12px}.dish-choice-heading{gap:5px}.choice-index{width:19px;height:19px}}

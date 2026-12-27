@@ -36,3 +36,33 @@ test("speech output starts only by explicit call and cleans up on stop",()=>{
   assert.equal(s.calls[0].text,"Cart preview");s.voice.stopSpeaking();
   assert.deepEqual(s.calls.slice(1),["cancel"]);assert.equal(ended,1);
 });
+test("network errors identify browser service and do not retry",()=>{
+  const s=setup();s.voice.start();const original=s.recognition;
+  original.onerror({error:"network"});
+  assert.equal(s.voice.listening,false);assert.equal(s.recognition,original);
+  assert.match(s.errors[0],/browser's service/);
+});
+test("on-device voice pack check and install never start the microphone",async()=>{
+  let current,started=0;const requests=[],drafts=[];
+  class Recognition {
+    constructor(){current=this;this.processLocally=false;}
+    static async available(options){requests.push(["available",options]);return "downloadable";}
+    static async install(options){requests.push(["install",options]);return true;}
+    start(){started++;this.onstart();}
+  }
+  const voice=createVoice({onDraft:t=>drafts.push(t)},{SpeechRecognition:Recognition});
+  assert.equal(voice.canLocal,true);
+  assert.equal(await voice.localAvailability(),"downloadable");
+  assert.equal(started,0);assert.equal(requests.length,1);
+  assert.equal(await voice.installLocal(),true);assert.equal(started,0);
+  assert.deepEqual(requests.map(x=>x[1]),[{langs:["en-US"],processLocally:true},{langs:["en-US"],processLocally:true}]);
+  assert.equal(voice.start("en-US",true),true);assert.equal(started,1);assert.equal(current.processLocally,true);
+  current.onresult({results:[Object.assign([{transcript:"order dosa"}],{isFinal:true})]});
+  assert.deepEqual(drafts,["order dosa"]);
+});
+test("unsupported local mode never falls back to recording through online engine",async()=>{
+  const s=setup();assert.equal(s.voice.canLocal,false);
+  assert.equal(await s.voice.localAvailability(),"unavailable");assert.equal(await s.voice.installLocal(),false);
+  assert.equal(s.voice.start("en-US",true),false);assert.equal(s.voice.listening,false);
+  assert.match(s.errors[0],/not supported/);
+});
