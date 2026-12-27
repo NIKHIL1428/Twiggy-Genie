@@ -42,3 +42,18 @@ class EvaluationTests(unittest.TestCase):
                     self.assertTrue(row["success"],row)
                     self.assertEqual(row["violations"],[])
                     self.assertEqual(row["first_mode"],"llm")
+
+    def test_failure_audit_separates_safe_recovery_from_exact_success(self):
+        from scripts.audit_eval_failures import audit
+        cases = json.loads((DATASET / "intents.json").read_text(encoding="utf-8"))
+        report = audit(cases)
+        self.assertEqual(report["strict_successes"], 35)
+        self.assertEqual(report["strict_constraint_violations"], 0)
+        rows = {row["id"]: row for row in report["diagnostic_cases"]}
+        self.assertEqual(set(rows), {5, 15, 20, 29, 34})
+        self.assertTrue(rows[5]["high_value_conflicts_with_budget"])
+        for row in rows.values():
+            self.assertEqual(row["eligible_exact"], 0)
+            self.assertEqual(row["orders_placed"], 0)
+            self.assertEqual(row["provider_attempts"], 0)
+        self.assertEqual({i for i, r in rows.items() if r["recovery"] == "explicit_alternative_preview_then_decline"}, {15, 20, 29})
