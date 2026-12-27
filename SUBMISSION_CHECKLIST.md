@@ -47,7 +47,8 @@ Evidence recorded on 2026-12-27 for India AI Open Round 2. Checkmarks mean the s
 - [x] Historical full-history/checkout secret audit at `c484a6f525af44aba2744894fc079ddb0f707574` (run 52028628051): 83 reachable commits, 222 blobs, zero custom and Gitleaks findings.
 - [x] Repeat audit at `c93ec74c24f034ee358d8655fcccbc2c3ede1045` (run 52036898360): 95 commits, 253 blobs, zero custom and Gitleaks findings.
 - [x] Latest verified pre-documentation audit at `2ce8ef22788b13669b2b15ac5802bc778c38c157` (run 52048205475): 152 reachable commits, 310 unique blobs, zero custom and Gitleaks git/dir findings.
-- [ ] Confirm redistribution permissions for the organizer-supplied dataset/brief and reviewed asset metadata, including any earlier history. Dataset README does not state a separate redistribution license.
+- [x] Owner's publication decision: retain both the original challenge dataset and overview/scoring brief documents in the public submission repository. Supplied overview explicitly requires a public repository and dataset seeding; original dataset IDs and attribution are retained.
+- [ ] Confirm any organizer-specific redistribution restrictions and owner acceptance of document author metadata before publication. The supplied files do not state a separate redistribution license; the public-repository requirement is not a claim of unrestricted reuse.
 - [ ] Verify exact GitHub repository creation timestamp against official brief unlock time.
 - [ ] Verify CI and complete full reachable-history and current-checkout secret audit on actual final release commit. Pattern-based scan is not proof of absence of all sensitive data.
 - [ ] Make repository public only after the owner confirms publication permissions, unlock timestamp and final audit.
