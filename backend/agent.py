@@ -3,7 +3,7 @@ import threading
 import time
 import uuid
 from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
-from .agent_planner import RulePlanner,affirmation,rejection
+from .agent_planner import RulePlanner,affirmation,rejection,normalized
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
@@ -30,6 +30,7 @@ class GenieAgent:
                 raise CartError("conversation_not_found","Conversation not found",404)
             state=convo.state
             choices=state.pop("choices",None)
+            usual_choice=state.pop("usual_cart_choice",None)
             trace=[]
             order=None
             mode="deterministic"
@@ -78,6 +79,22 @@ class GenieAgent:
                         req=Requirements.model_validate(choices["requirements"])
                         tool("add_to_cart",ToolAddInput(dish_id=selected["dish_id"],quantity=selected["quantity"],requirements=req))
                         text=cart_after_edit()
+                elif usual_choice and "?" not in request.message and normalized(request.message) in ("clear","clear it","clear cart","clear the cart","clear my cart","review","review it","review cart","review the cart","review my cart"):
+                    state.pop("pending",None)
+                    state.pop("clarification_requirements",None)
+                    planner_status="not_needed"
+                    if usual_choice["expires_at"]<=time.time():
+                        text="That cart choice has expired. Say order my usual again or review your current cart."
+                    elif normalized(request.message).startswith("clear"):
+                        # Compare the revision inside the write transaction, not in a prior read.
+                        tool("clear_cart",usual_choice["cart_revision"])
+                        text="Your cart has been cleared. Say order my usual to preview your preferred dish."
+                    else:
+                        text="Here is your current cart, not your usual: "+cart_after_edit()
+                elif normalized(request.message) in ("clear","clear it","review","review it"):
+                    state.pop("pending",None)
+                    planner_status="not_needed"
+                    text="Do you mean your cart? Say clear cart to empty it, or checkout to review it."
                 elif affirmation(request.message):
                     if not pending:
                         cart=tool("view_cart")
@@ -207,6 +224,7 @@ class GenieAgent:
                 return f"Your usual is {dish.name} from {restaurant.name}, currently INR {dish.price}. Say order my usual to preview one portion.",None
             cart=tool("view_cart")
             if cart.items:
+                state["usual_cart_choice"]={"cart_revision":cart.revision,"expires_at":time.time()+300}
                 return "Your cart already contains food. Would you like to review or clear it before ordering your usual?",None
             for dish in choices:
                 try:
