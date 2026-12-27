@@ -3,6 +3,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 :root{--ink:#17251f;--muted:#535f55;--cream:#f8f7f2;--paper:#fffefa;--rail:#f0f2ea;--line:#dce1d6;--soft:#dde8df;--green:#245744;--primary:#245744;--green-dark:#1c4636;--orange:#d97745;--font:'Plus Jakarta Sans',Inter,system-ui,sans-serif;--display:'Fraunces',Georgia,serif}
 :root[data-theme=dark]{--ink:#f1f3e9;--muted:#c3cec4;--cream:#17221d;--paper:#202e26;--rail:#1b2821;--line:#3e5246;--soft:#30483a;--green:#bae1c6;--primary:#245744;color-scheme:dark}
+.dish-choices{display:grid;gap:8px;margin:10px 0;max-width:100%}
+.dish-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0}
+.dish-choice-info{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.dish-choice-heading{display:flex;align-items:center;gap:7px;color:var(--ink);font-size:14px}
+.dish-choice-info small{font-size:12px;color:var(--muted)}
+.choice-add{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--primary);border-radius:10px;background:var(--primary);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.choice-add:hover:not(:disabled){filter:brightness(1.12)}
+.choice-add:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:480px){.dish-choice{gap:8px;padding:10px}.choice-add{padding:0 9px}}
 body{font-size:14px}
 .app-shell{grid-template-columns:248px minmax(0,1fr) 332px}
 .sidebar{padding:0 16px 16px;gap:0;background:var(--rail);overflow:auto}
