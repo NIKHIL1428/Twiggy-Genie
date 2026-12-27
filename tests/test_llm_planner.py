@@ -33,6 +33,14 @@ class LLMPlannerTests(unittest.TestCase):
         p=self.planner({"action":"order","query":"masala dosa"})
         self.assertEqual(p.plan_with_history("something nice",[],self.profile)[0].action,"clarify")
 
+    def test_cart_edit_and_edit_question_never_call_provider(self):
+        planner=self.planner({"action":"order","query":"masala dosa"})
+        planner.transport=lambda _: self.fail("Explicit edit must not call provider")
+        for message,action in (("please remove the dosa","remove"),("make dosa two","quantity"),
+                               ("swap dosa for paneer","swap"),("remove dosa?","clarify"),("don't remove dosa","clarify")):
+            plan,mode,status,usage=planner.plan_with_telemetry(message,[],self.profile)
+            self.assertEqual((plan.action,mode,status,usage.attempts),(action,"deterministic","not_needed",0))
+
     def test_provider_failure_falls_back(self):
         def unavailable(_):
             raise OSError("offline")

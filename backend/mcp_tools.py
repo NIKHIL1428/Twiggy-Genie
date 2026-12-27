@@ -75,14 +75,15 @@ class ToolFacade:
     def cancel_order(self,user: Account,order_id: str) -> OrderReceipt:
         return self.orders.cancel(user.id,order_id)
 
-    def set_cart_quantity(self,user: Account,dish_id: str,quantity: int) -> CartView:
-        return self.cart.set_quantity(user.id,dish_id,SetQuantity(quantity=quantity))
+    def set_cart_quantity(self,user: Account,dish_id: str,quantity: int,expected_revision: int|None=None,
+                          requirements: Requirements|None=None) -> CartView:
+        return self.cart.set_quantity(user.id,dish_id,SetQuantity(quantity=quantity),expected_revision,requirements)
 
-    def remove_from_cart(self,user: Account,dish_id: str) -> CartView:
-        return self.cart.remove(user.id,dish_id)
+    def remove_from_cart(self,user: Account,dish_id: str,expected_revision: int|None=None) -> CartView:
+        return self.cart.remove(user.id,dish_id,expected_revision)
 
-    def swap_cart_item(self,user: Account,request: SwapItem) -> CartView:
-        return self.cart.swap(user.id,request)
+    def swap_cart_item(self,user: Account,request: SwapItem,expected_revision: int|None=None) -> CartView:
+        return self.cart.swap(user.id,request,expected_revision)
 
     def clear_cart(self,user: Account,expected_revision: int|None=None) -> CartView:
         return self.cart.clear(user.id,expected_revision)

@@ -120,6 +120,70 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(b.confirmation_required)
         self.assertIsNone(b.order)
 
+    def test_named_multi_item_edits_need_fresh_consent(self):
+        user=self.account(diet="veg",allergens=["peanut"],budget=1800)
+        self.cart.add(user.id,AddItem(dish_id="D0001"))
+        self.cart.add(user.id,AddItem(dish_id="D0005"))
+        a=self.chat("make the dosa two",user=user)
+        self.assertEqual({x.dish.id:x.quantity for x in a.cart.items},{"D0001":2,"D0005":1})
+        self.assertTrue(a.confirmation_required)
+        b=self.chat("swap the dosa for medu vada",a,user)
+        self.assertEqual(sum(x.quantity for x in b.cart.items),3)
+        self.assertTrue(any(x.dish.name.startswith("Medu Vada") and x.quantity==2 for x in b.cart.items))
+        self.assertFalse(any(x.dish.id=="D0001" for x in b.cart.items))
+        c=self.chat("remove the idli",b,user)
+        self.assertEqual(len(c.cart.items),1)
+        self.assertTrue(c.confirmation_required)
+        self.assertIsNone(c.order)
+        self.assertEqual(self.chat("yes",c,user).order.status,"PLACED")
+
+    def test_ambiguous_cart_edit_remembers_operation_not_new_order(self):
+        user=self.account(diet="veg",budget=2000)
+        for dish_id in ("D0001","D0005"):
+            self.cart.add(user.id,AddItem(dish_id=dish_id))
+        asked=self.chat("make it two",user=user)
+        self.assertFalse(asked.confirmation_required)
+        self.assertIn("Which cart dish",asked.text)
+        edited=self.chat("idli",asked,user)
+        self.assertEqual({x.dish.id:x.quantity for x in edited.cart.items},{"D0001":1,"D0005":2})
+        self.assertEqual(edited.provider_usage.attempts,0)
+        self.assertTrue(edited.confirmation_required)
+        self.assertIsNone(edited.order)
+
+    def test_ambiguous_edit_rejects_stale_cart(self):
+        user=self.account(diet="veg",budget=2000)
+        for dish_id in ("D0001","D0005"):
+            self.cart.add(user.id,AddItem(dish_id=dish_id))
+        asked=self.chat("make it two",user=user)
+        self.cart.add(user.id,AddItem(dish_id="D0006"))
+        edited=self.chat("idli",asked,user)
+        self.assertIn("cart changed",edited.text)
+        self.assertEqual({x.dish.id:x.quantity for x in edited.cart.items},{"D0001":1,"D0005":1,"D0006":1})
+        self.assertFalse(edited.confirmation_required)
+
+    def test_quantity_edit_tightens_budget_atomically(self):
+        user=self.account(diet="veg",budget=2000)
+        for dish_id in ("D0001","D0005"):
+            self.cart.add(user.id,AddItem(dish_id=dish_id))
+        denied=self.chat("make dosa two under 900",user=user)
+        self.assertEqual(denied.cart.total,629)
+        self.assertFalse(denied.confirmation_required)
+        accepted=self.chat("make dosa two under 1100",denied,user)
+        self.assertEqual(accepted.cart.total,972)
+        self.assertEqual(accepted.cart.limits.max_total,1100)
+        rejected=self.chat("make idli three",accepted,user)
+        self.assertEqual(rejected.cart.total,972)
+        self.assertFalse(rejected.confirmation_required)
+
+    def test_named_unsafe_swap_preserves_cart(self):
+        user=self.account(diet="veg",allergens=["peanut"],budget=2000)
+        self.cart.add(user.id,AddItem(dish_id="D0001"))
+        first=self.chat("checkout",user=user)
+        result=self.chat("swap dosa for lemon rice",first,user)
+        self.assertEqual(result.cart.items[0].dish.id,"D0001")
+        self.assertFalse(result.confirmation_required)
+        self.assertIsNone(self.chat("yes",result,user).order)
+
     def test_unknown_profile_allergen_explains_safe_block(self):
         user=self.account(diet="veg",budget=500,allergens=["order something spicy under 300"])
         reply=self.chat("Order something spicy under 300",user=user)

@@ -8,7 +8,7 @@ from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
 from pydantic import ValidationError
 from .agent_models import Plan,ProviderUsage
-from .agent_planner import RulePlanner, normalized, ALLERGENS, NUMBER_WORDS
+from .agent_planner import RulePlanner, normalized, ALLERGENS, NUMBER_WORDS, explicit_edit_request
 from .hinglish import rewrite_hinglish
 from .provider_quota import ProviderQuota,QuotaLimits,QuotaBlocked
 
@@ -103,7 +103,9 @@ class CompatiblePlanner:
 
         fallback=self.rules.plan(text)
         # Transaction-changing intents and exact approvals are handled by deterministic code.
-        if fallback.action in ("quantity","swap","view","preview","clear","track","cancel","usual","reorder_usual","meal_suggestion","weather_suggestion"):
+        if fallback.action in ("quantity","swap","remove","view","preview","clear","track","cancel","usual","reorder_usual","meal_suggestion","weather_suggestion"):
+            return fallback,"deterministic","not_needed",usage
+        if fallback.action=="clarify" and explicit_edit_request(text):
             return fallback,"deterministic","not_needed",usage
         schema=Plan.model_json_schema()
         context={k:profile.model_dump()[k] for k in ("diet","allergens","city","budget")}

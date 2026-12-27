@@ -4,7 +4,7 @@ import time
 import uuid
 import re
 from .agent_models import ChatReply,ChatRequest,ChatHistory,Plan,ToolTrace,ProviderUsage,DishChoice
-from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS
+from .agent_planner import RulePlanner,affirmation,rejection,normalized,parse_number,NUMBER_WORDS,explicit_edit_request
 from .cart import CartError,Requirements,SwapItem
 from .conversation import ConversationRepository
 from .constraints import allergens_for
@@ -33,6 +33,7 @@ class GenieAgent:
             choices=state.pop("choices",None)
             usual_choice=state.pop("usual_cart_choice",None)
             usual_offer=state.pop("usual_offer",None)
+            edit_choice=state.pop("edit_choice",None)
             usual_order_request="?" not in request.message and normalized(request.message) in ("order it","order this","add it","add this","order that","add that")
             quantity_match=re.fullmatch(r"(?:make it |order )?([0-9]{1,6}|"+"|".join(NUMBER_WORDS)+r")(?: portions?| servings?| please)?",normalized(request.message)) if "?" not in request.message else None
             # A spoken/typed option number is as explicit as clicking a server-issued choice.
@@ -155,6 +156,22 @@ class GenieAgent:
                     state.pop("pending",None)
                     state.pop("clarification_requirements",None)
                     text="Okay, no order placed. Your cart remains available."
+                elif edit_choice and normalized(request.message)=="cancel edit":
+                    state.pop("pending",None)
+                    planner_status="not_needed"
+                    text="Cart edit cancelled. Nothing was changed."
+                elif edit_choice and not explicit_edit_request(request.message) and not re.match(r"^(?:please\s+)?(?:order|add|get me|suggest|show|search|find|clear|empty|checkout|review|track|cancel)\b",normalized(request.message)):
+                    # A bare dish name answers the outstanding cart-edit question, not a new order.
+                    state.pop("pending",None)
+                    planner_status="not_needed"
+                    if edit_choice["expires_at"]<=time.time():
+                        text="That cart edit expired. Please restate the edit you want."
+                    elif "?" in request.message or len(normalized(request.message))>160:
+                        state["edit_choice"]=edit_choice
+                        text="Please name the cart dish you want to edit, or say cancel edit."
+                    else:
+                        plan=Plan.model_validate(edit_choice["plan"]).model_copy(update={"query":normalized(request.message)})
+                        text,order=self._execute(plan,state,tool,user,cart_after_edit,edit_choice["cart_revision"])
                 else:
                     # Never interpret mixed or ambiguous messages as confirmation.
                     state.pop("pending",None)
@@ -236,7 +253,15 @@ class GenieAgent:
         extra=" A second confirmation will be required because the total exceeds INR 2,000." if high else ""
         return f"Cart preview: {lines}. Total INR {cart.total}; ETA about {cart.eta_minutes} minutes. Reply yes or confirm the order, or say no to decline."+extra
 
-    def _execute(self,plan,state,tool,user,cart_after_edit):
+    @staticmethod
+    def _dish_matches(dishes, target):
+        if not target:
+            return list(dishes)
+        target=re.sub(r"^the\s+","",normalized(target))
+        exact=[d for d in dishes if target in (d.id.casefold(),d.name.casefold())]
+        return exact or [d for d in dishes if re.search(r"\b"+re.escape(target)+r"\b",d.name.casefold())]
+
+    def _execute(self,plan,state,tool,user,cart_after_edit,expected_edit_revision=None):
         order=None
         if plan.action=="view":
             cart=tool("view_cart")
@@ -277,27 +302,42 @@ class GenieAgent:
                 except CartError:
                     continue
             return "Your usual is not currently eligible. What else would you like to try?",None
-        if plan.action=="quantity":
+        if plan.action in ("quantity","remove","swap"):
             cart=tool("view_cart")
-            if len(cart.items)!=1:
-                return "Which dish do you want to change the quantity of?",None
-            tool("set_cart_quantity",cart.items[0].dish.id,plan.quantity)
-            return cart_after_edit(),None
-        if plan.action=="swap":
-            cart=tool("view_cart")
-            if len(cart.items)!=1:
-                return "Which cart dish should I replace?",None
-            original=cart.items[0].dish
+            if expected_edit_revision is not None and cart.revision!=expected_edit_revision:
+                return "Your cart changed since that question. Please restate the edit.",None
+            if not cart.items:
+                return "Your cart is empty. Which dish would you like to add before editing it?",None
+            matches=self._dish_matches([line.dish for line in cart.items],plan.query)
+            if len(matches)!=1:
+                state["edit_choice"]={"plan":plan.model_dump(mode="json"),"cart_revision":cart.revision,"expires_at":time.time()+300}
+                names="; ".join(f"{line.dish.name} ({line.dish.id})" for line in cart.items)
+                return f"Which cart dish should I edit? {names}. Reply with its name or ID, or say cancel edit.",None
+            original=matches[0]
+            if plan.action=="quantity":
+                tool("set_cart_quantity",original.id,plan.quantity,cart.revision,plan.requirements)
+                return cart_after_edit(),None
+            if plan.action=="remove":
+                if plan.requirements!=Requirements():
+                    return "Please request the item removal separately from new dietary or budget restrictions.",None
+                tool("remove_from_cart",original.id,cart.revision)
+                return cart_after_edit(),None
             menu=tool("get_menu",original.restaurant_id)
-            choices=[x.dish for x in menu.items if x.dish.id!=original.id and x.dish.spice_level<original.spice_level
-                     and (plan.max_spice is None or x.dish.spice_level<=plan.max_spice)]
+            choices=[x.dish for x in menu.items if x.dish.id!=original.id
+                     and (plan.max_spice is None or (x.dish.spice_level<original.spice_level and x.dish.spice_level<=plan.max_spice))]
+            if plan.replacement_query:
+                choices=self._dish_matches(choices,plan.replacement_query)
+            elif plan.max_spice is None:
+                return "Which replacement dish would you like? Say swap the dish for a named replacement.",None
             for replacement in choices:
                 try:
-                    tool("swap_cart_item",SwapItem(from_dish_id=original.id,to_dish_id=replacement.id,requirements=plan.requirements))
+                    tool("swap_cart_item",SwapItem(from_dish_id=original.id,to_dish_id=replacement.id,requirements=plan.requirements),cart.revision)
                     return cart_after_edit(),None
-                except CartError:
+                except CartError as exc:
+                    if exc.code=="cart_changed":
+                        raise
                     continue
-            return "I found no less-spicy replacement that meets your cart constraints. Would you like to try another dish?",None
+            return "I found no matching replacement that meets your cart constraints. Your cart is unchanged. Would you like to try another dish?",None
         meal=None
         weather_requested=plan.action=="weather_suggestion"
         weather=None

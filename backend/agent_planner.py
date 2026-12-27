@@ -28,6 +28,9 @@ def affirmation(text:str) -> bool:
 def rejection(text:str) -> bool:
     return normalized(text) in NEGATIVES
 
+def explicit_edit_request(text:str)->bool:
+    return bool(re.match(r"^(?:please\s+)?(?:(?:don't|do not|never)\s+)?(?:make|change|set|quantity|swap|replace|remove|delete)\b",rewrite_hinglish(normalized(text))))
+
 def parse_number(value:str) -> int|None:
     if value.isdigit():
         number=int(value)
@@ -76,7 +79,11 @@ class RulePlanner:
 
     def plan(self,text:str) -> Plan:
         s=rewrite_hinglish(normalized(text))
+        if explicit_edit_request(text):
+            s=re.sub(r"^please\s+","",s)
         req=parse_requirements(s)
+        if explicit_edit_request(text) and re.match(r"^(?:don't|do not|never)\b",s):
+            return Plan(action="clarify",question="No edit was made. What would you like to do with your cart?",requirements=req)
         if s in ("my usual","what is my usual","what's my usual","suggest my usual"):
             return Plan(action="usual",requirements=req)
         if re.fullmatch(r"(?:order|get me|reorder|add) (?:my )?usual(?: food| meal)?",s):
@@ -92,12 +99,37 @@ class RulePlanner:
             return Plan(action="track",order_id="O-"+order_id.group()[2:] if order_id else None)
         if re.search(r"\bcancel\b.*\border\b",s):
             return Plan(action="cancel",order_id="O-"+order_id.group()[2:] if order_id else None)
-        num=re.search(r"(?:make it|change(?: it)? to|quantity(?: to)?)\s+(\d+|\w+)",s)
+        edit_prefix=re.match(r"^(?:make|change|set|quantity|swap|replace|remove|delete)\b",s)
+        if edit_prefix and "?" in text:
+            return Plan(action="clarify",question="Which cart edit would you like to make? State the change directly.",requirements=req)
+        amount_words=r"\d+|"+"|".join(NUMBER_WORDS)
+        num=re.fullmatch(r"(?:make|change|set)\s+(?:the\s+)?(.{1,160}?)\s+(?:quantity\s+)?(?:to\s+)?("+amount_words+r")(?:\s+(?:portions?|servings?))?(?:\s+(?:under|within|below|no|without|avoid|allergic to)\b.*)?",s)
+        if num:
+            q=parse_number(num.group(2))
+            target=None if num.group(1) in ("it","this","that","quantity","to") else num.group(1)
+            return Plan(action="quantity",query=target,quantity=q,requirements=req) if q else Plan(action="clarify",question="How many portions would you like?",requirements=req)
+        num=re.fullmatch(r"(?:quantity(?: to)?|change to)\s+("+amount_words+r")",s)
         if num:
             q=parse_number(num.group(1))
-            return Plan(action="quantity",quantity=q) if q else Plan(action="clarify",question="How many portions would you like?")
-        if re.search(r"\b(?:swap|replace|change)\b",s) and re.search(r"less spicy|mild",s):
+            return Plan(action="quantity",quantity=q,requirements=req) if q else Plan(action="clarify",question="How many portions would you like?",requirements=req)
+        remove=re.fullmatch(r"(?:remove|delete)\s+(?:the\s+)?(.{1,160}?)(?:\s+from (?:my |the )?cart)?",s)
+        if remove:
+            target=remove.group(1)
+            return Plan(action="remove",query=None if target in ("it","this","that","item") else target,requirements=req)
+        swap=re.fullmatch(r"(?:swap|replace|change)\s+(?:the\s+)?(.{1,160}?)\s+(?:for|with|to)\s+(.{1,160})",s)
+        if swap:
+            target,replacement=swap.groups()
+            mild=bool(re.search(r"\b(?:less spicy|mild)\b",replacement))
+            if mild:
+                replacement=re.sub(r"\b(?:less spicy|mild)\b","",replacement).strip()
+                if replacement in ("","something","something else","one","food","a dish"):
+                    replacement=None
+            return Plan(action="swap",query=None if target in ("it","this","that","item") else target,
+                        replacement_query=replacement,max_spice=2 if mild else None,requirements=req)
+        if re.fullmatch(r"(?:swap|replace|change)(?: it)?(?: for)? (?:something )?(?:less spicy|mild)",s):
             return Plan(action="swap",max_spice=2,requirements=req)
+        if edit_prefix:
+            return Plan(action="clarify",question="Which cart item and change do you mean? For example, make the dosa two, or remove the dosa.",requirements=req)
         if "order from" in s or "from restaurant" in s:
             named=next((name for name in self.restaurants if re.search(r"\b"+re.escape(name)+r"\b",s)),None)
             if named:

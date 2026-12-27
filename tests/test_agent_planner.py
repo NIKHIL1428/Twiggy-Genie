@@ -27,6 +27,17 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.planner.plan("checkout").action,"preview")
         self.assertEqual(self.planner.plan("order 500 paneer biryani").action,"clarify")
 
+    def test_explicit_cart_edit_parsing(self):
+        plan=self.planner.plan("make the masala dosa two under 500")
+        self.assertEqual((plan.action,plan.query,plan.quantity,plan.requirements.max_total),("quantity","masala dosa",2,500))
+        self.assertIsNone(self.planner.plan("change to two").query)
+        plan=self.planner.plan("swap the paneer for something less spicy")
+        self.assertEqual((plan.action,plan.query,plan.max_spice),("swap","paneer",2))
+        self.assertIsNone(plan.replacement_query)
+        plan=self.planner.plan("remove the dosa from my cart")
+        self.assertEqual((plan.action,plan.query),("remove","dosa"))
+        self.assertEqual(self.planner.plan("remove the dosa?").action,"clarify")
+
     def test_hinglish_constraints_and_actions(self):
         plan=self.planner.plan("300 ke andar kuch teekha mangao, 30 minute mein, moongfali nahi, main veg hoon")
         self.assertEqual(plan.requirements.max_total,300)

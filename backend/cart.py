@@ -171,7 +171,8 @@ class CartService:
             return q, limits.tighten(request.requirements), True
         return self._mutate(user_id, change, expected_revision)
 
-    def set_quantity(self, user_id: str, dish_id: str, request: SetQuantity) -> CartView:
+    def set_quantity(self, user_id: str, dish_id: str, request: SetQuantity,
+                     expected_revision: int|None=None, requirements: Requirements|None=None) -> CartView:
         def change(q, limits):
             if dish_id not in q:
                 raise CartError("item_not_found", "Dish is not in your cart", 404)
@@ -181,16 +182,17 @@ class CartService:
             else:
                 q[dish_id] = request.quantity
             # Reductions are allowed to repair an invalidated cart.
-            return q, limits, request.quantity > previous
-        return self._mutate(user_id, change)
+            tightened=limits.tighten(requirements) if requirements is not None else limits
+            return q, tightened, request.quantity > previous or tightened!=limits
+        return self._mutate(user_id, change, expected_revision)
 
-    def remove(self, user_id: str, dish_id: str) -> CartView:
+    def remove(self, user_id: str, dish_id: str, expected_revision: int|None=None) -> CartView:
         def change(q, limits):
             q.pop(dish_id, None)
             return q, limits, False
-        return self._mutate(user_id, change)
+        return self._mutate(user_id, change, expected_revision)
 
-    def swap(self, user_id: str, request: SwapItem) -> CartView:
+    def swap(self, user_id: str, request: SwapItem, expected_revision: int|None=None) -> CartView:
         self._dish(request.to_dish_id)
         def change(q, limits):
             if request.from_dish_id not in q:
@@ -198,7 +200,7 @@ class CartService:
             quantity = q.pop(request.from_dish_id)
             q[request.to_dish_id] = q.get(request.to_dish_id, 0) + quantity
             return q, limits.tighten(request.requirements), True
-        return self._mutate(user_id, change)
+        return self._mutate(user_id, change, expected_revision)
 
     def clear(self, user_id: str, expected_revision: int|None=None) -> CartView:
         return self._mutate(user_id, lambda q, limits: ({}, CartLimits(), False),expected_revision)
