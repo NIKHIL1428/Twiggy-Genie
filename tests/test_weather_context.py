@@ -72,3 +72,20 @@ class WeatherContextTests(unittest.TestCase):
             result=agent.chat(user,request)
             self.assertIn("Weather unavailable",result.text);self.assertNotIn("°C",result.text)
             self.assertTrue(result.suggestions);self.assertFalse(result.cart.items)
+
+    def test_hosted_probe_distinguishes_weather_from_safe_fallback(self):
+        from scripts.weather_smoke import MESSAGE,PROFILE,validate_reply
+        with tempfile.TemporaryDirectory() as tmp:
+            app=create_app(Path(tmp)/"probe.sqlite3")
+            agent=app.state.agent
+            user=app.state.store.authenticate(app.state.store.create_user(PROFILE))
+            agent.weather=WeatherService(lambda city:Weather(31,0),enabled=True)
+            result=agent.chat(user,ChatRequest(message=MESSAGE))
+            self.assertEqual(validate_reply(result.model_dump(mode="json"),app.state.catalogue.catalogue),(31,"hot"))
+            agent.weather=WeatherService(enabled=False)
+            result=agent.chat(user,ChatRequest(message=MESSAGE))
+            self.assertIsNone(validate_reply(result.model_dump(mode="json"),app.state.catalogue.catalogue))
+            invalid=result.model_dump(mode="json")
+            invalid["suggestions"][0]["price"]=1
+            with self.assertRaisesRegex(AssertionError,"Budget or price mismatch"):
+                validate_reply(invalid,app.state.catalogue.catalogue)
